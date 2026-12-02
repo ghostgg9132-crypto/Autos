@@ -1,0 +1,51 @@
+name: Pruebas y despliegue
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: flota-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  pruebas:
+    name: Pruebas
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Sintaxis de JavaScript
+        run: find . -name '*.js' -not -path './node_modules/*' -print0 | xargs -0 -n1 node --check
+      - name: Pruebas de seguridad y flujos
+        run: npm run test:seguridad
+      - name: Validar compose.yaml
+        run: touch .env && APP_DOMAIN=ejemplo.cl docker compose config --quiet
+
+  desplegar:
+    name: Desplegar en el VPS
+    needs: pruebas
+    # Se activa creando la variable del repositorio VPS_READY=true y los secretos VPS_HOST, VPS_SSH_KEY y VPS_KNOWN_HOSTS.
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && vars.VPS_READY == 'true'
+    runs-on: ubuntu-latest
+    environment: produccion
+    steps:
+      - name: Actualizar el servidor por SSH
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+        run: |
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/id_ed25519 && chmod 600 ~/.ssh/id_ed25519
+          printf '%s\n' "$VPS_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          ssh -o StrictHostKeyChecking=yes "root@${VPS_HOST}" 'cd /opt/flota && bash despliegue/actualizar.sh'
