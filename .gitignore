@@ -1,0 +1,11 @@
+node_modules/
+.env
+.env.*
+!.env.example
+data/
+backups/
+respaldos/
+*.db
+*.db-wal
+*.db-shm
+*.db.enc

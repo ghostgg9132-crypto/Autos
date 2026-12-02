@@ -1,0 +1,50 @@
+# Nombre fijo: los volúmenes (y la base de datos) no dependen de la carpeta donde esté el proyecto.
+name: flota
+services:
+  flota:
+    build: .
+    restart: unless-stopped
+    read_only: true
+    # SQLite y npm necesitan un /tmp escribible aunque el resto del contenedor sea de solo lectura.
+    tmpfs:
+      - /tmp:size=64m,mode=1777
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    env_file: .env
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      HOST: 0.0.0.0
+      DB_PATH: /var/lib/flota/flota.db
+      TRUST_PROXY: "1"
+      TZ: America/Santiago
+    volumes:
+      - flota_data:/var/lib/flota
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/salud').then(r=>{if(!r.ok)process.exitCode=1}).catch(()=>process.exitCode=1)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    logging:
+      options:
+        max-size: "10m"
+        max-file: "3"
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      flota:
+        condition: service_healthy
+    environment:
+      APP_DOMAIN: ${APP_DOMAIN:?Configure APP_DOMAIN en .env}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+volumes:
+  flota_data:
+  caddy_data:
+  caddy_config:

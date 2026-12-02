@@ -1,0 +1,20 @@
+{
+  "name": "flota-control",
+  "version": "1.0.7",
+  "description": "Portal para administración de vehículos y control de flota",
+  "main": "server.js",
+  "private": true,
+  "scripts": {
+    "start": "node server.js",
+    "admin:crear": "node src/bootstrap-admin.js",
+    "correo:verificar": "node -e \"require('./src/mail').verify().then(()=>console.log('SMTP conectado')).catch(e=>{console.error(e.code || e.message);process.exitCode=1})\"",
+    "respaldo": "node src/backup.js",
+    "test:seguridad": "node --test tests/seguridad.test.js"
+  },
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "dependencies": {
+    "nodemailer": "10.6.2"
+  }
+}
