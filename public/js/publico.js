@@ -1,0 +1,131 @@
+const statusBox = document.querySelector('#accountStatus');
+const contact = document.querySelector('[data-contact]');
+if (contact) fetch('/api/publico').then((r) => r.json()).then(({ contacto }) => {
+  if (!contacto) return;
+  contact.textContent = contacto;
+  contact.href = 'mailto:' + contacto;
+  contact.hidden = false;
+}).catch(() => {});
+
+if (statusBox) {
+  const login = document.querySelector('#loginForm');
+  const recover = document.querySelector('#recoverForm');
+  const register = document.querySelector('#registerForm');
+  const confirm = document.querySelector('#confirmForm');
+  const title = document.querySelector('#accessTitle');
+  const description = document.querySelector('#accessDescription');
+  const registerName = document.querySelector('#registerName');
+  const confirmActions = { registro: 'confirmar_registro', activar: 'activar', recuperar: 'restablecer', cambiar: 'cambiar', alta_manual: 'alta_manual' };
+  let tipo, token, correoHabilitado;
+
+  const publicErrors = {
+    APROBACION_PENDIENTE: ['Pendiente de aprobación del administrador', 'aviso'],
+    CREDENCIALES_INVALIDAS: ['Revise sus datos de acceso', 'error'],
+    ORIGEN_NO_PERMITIDO: ['Dirección del portal incorrecta', 'error'],
+    LIMITE_INTENTOS: ['Demasiados intentos', 'aviso'],
+    TURNSTILE_RECHAZADO: ['Verificación de seguridad rechazada', 'error'],
+    TURNSTILE_NO_DISPONIBLE: ['Verificación de seguridad no disponible', 'error'],
+    REGISTRO_POR_ADMIN: ['Solicite el alta al administrador', 'aviso'],
+    RECUPERACION_POR_ADMIN: ['Recuperación gestionada por el administrador', 'aviso'],
+  };
+  const pendingTitle = 'Pendiente de aprobación del administrador';
+
+  function showMessage(titulo, detalle, variante = 'info', focus = false) {
+    escribirAviso(statusBox, { titulo, detalle, variante });
+    if (focus) statusBox.focus();
+  }
+
+  function clearMessage() { statusBox.hidden = true; }
+  function changeMode() {
+    const fragment = location.hash.slice(1);
+    [tipo, token] = fragment.split('=');
+    if (tipo === 'alta') tipo = 'alta_manual';
+    const confirming = !!token && Object.hasOwn(confirmActions, tipo);
+    const recovering = correoHabilitado && !confirming && fragment === 'recuperar';
+
+    const registering = correoHabilitado && !confirming && fragment === 'registrar';
+    const completingRegistration = confirming && tipo === 'registro';
+    login.hidden = recovering || confirming || registering;
+    recover.hidden = !recovering;
+    register.hidden = !registering;
+    confirm.hidden = !confirming;
+    registerName.hidden = !completingRegistration;
+    registerName.firstElementChild.disabled = !completingRegistration;
+    registerName.firstElementChild.required = completingRegistration;
+    const newLink = document.querySelector('#newLink');
+    newLink.href = tipo === 'alta_manual' ? '/#contacto' : completingRegistration ? '#registrar' : '#recuperar';
+    newLink.textContent = tipo === 'alta_manual' ? 'Pedir otro enlace al administrador' : 'Solicitar otro enlace';
+    confirm.querySelector('button[type=submit]').textContent = ['activar', 'registro'].includes(tipo) ? 'Crear cuenta' : 'Guardar contraseña';
+    if (confirming) {
+      title.textContent = ({ registro: 'Completar registro', activar: 'Activar mi cuenta', cambiar: 'Cambiar contraseña', recuperar: 'Restablecer contraseña', alta_manual: 'Definir contraseña' })[tipo];
+      description.textContent = completingRegistration ? 'Ingrese su nombre y cree una contraseña de al menos 12 caracteres.' : 'Cree una contraseña de al menos 12 caracteres.';
+    } else if (registering) {
+      title.textContent = 'Crear cuenta';
+      description.textContent = 'Verifique su correo para completar el registro. Un administrador debe aprobar el acceso a la flota.';
+    } else if (recovering) {
+      title.textContent = 'Recuperar contraseña';
+      description.textContent = 'Le enviaremos un enlace al correo asociado a su cuenta.';
+    } else {
+      title.textContent = 'Iniciar sesión';
+      description.textContent = correoHabilitado ? 'Ingrese con su usuario o con un correo verificado.' : 'Ingrese con su nombre de usuario.';
+    }
+    clearMessage();
+    if (fragment === 'sesion-vencida') showMessage('Sesión terminada', 'Inicie sesión nuevamente para continuar en el panel.', 'aviso');
+    if (fragment === 'conexion') showMessage('No hay conexión con el portal', 'Vuelva a intentar el acceso cuando se restablezca la conexión. Si el problema continúa, contacte a soporte.', 'error');
+    if (fragment === 'clave-actualizada') showMessage('Contraseña actualizada', 'Inicie sesión con su nueva contraseña.', 'exito');
+    if (correoHabilitado === false && !confirming && ['registrar', 'recuperar'].includes(fragment)) {
+      showMessage('Solicite un enlace al administrador', 'El administrador gestiona la creación de cuentas y la recuperación del acceso.', 'aviso');
+    }
+    if (confirming) history.replaceState(null, '', '/acceso');
+  }
+  function submit(form, endpoint, action, prepare, done, failure) {
+    form.addEventListener('invalid', (event) => {
+      if (event.target === form.querySelector(':invalid')) showMessage('Revise el formulario', mensajeCampo(event.target), 'error');
+    }, true);
+    form.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      if (event.currentTarget.hidden) return;
+      const button = form.querySelector('button[type=submit]');
+      if (button.disabled) return;
+      button.disabled = true;
+      clearMessage();
+      try {
+        const data = prepare(Object.fromEntries(new FormData(form)));
+        data.turnstileToken = await verificacionHumana.token(typeof action === 'function' ? action(data) : action, form);
+        if (form.hidden) return;
+        const response = await fetch('/api/' + endpoint, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data),
+        });
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok) throw Object.assign(new Error(result.error || 'El servidor no respondió correctamente. Vuelva a intentarlo.'), { codigo: result.codigo });
+        form.reset();
+        clearMessage();
+        done(result);
+      } catch (error) {
+        if (form.hidden) return;
+        const [title, kind] = publicErrors[error.codigo] || [failure, 'error'];
+        showMessage(title, error instanceof TypeError ? 'No pudimos conectar con el portal. Revise su conexión y vuelva a intentarlo.' : error.message, kind, true);
+      } finally { button.disabled = false; }
+    });
+  }
+  submit(login, 'login', 'entrar', (data) => data, () => location.replace('/app#/panel'), 'No se pudo iniciar sesión');
+  submit(recover, 'cuenta/recuperar', 'recuperar', (data) => data, (response) => showMessage('Revise su correo', response.mensaje, 'info', true), 'No se pudo solicitar la recuperación');
+  submit(register, 'cuenta/registro', 'registro', (data) => data, (response) => showMessage('Revise su correo', response.mensaje, 'info', true), 'No se pudo iniciar el registro');
+  submit(confirm, 'cuenta/confirmar', (data) => confirmActions[data.tipo], (data) => {
+    if (data.nueva !== data.repetir) throw new Error('Las contraseñas no coinciden.');
+    return { ...data, tipo, token };
+  }, (response) => {
+    changeMode();
+    if (response.codigo === 'APROBACION_PENDIENTE') showMessage(pendingTitle, response.mensaje, 'aviso', true);
+    else showMessage('Contraseña guardada', response.mensaje, 'exito', true);
+  }, 'No se pudo guardar la contraseña');
+  window.addEventListener('hashchange', () => { changeMode(); title.focus(); });
+  verificacionHumana.config().then(({ turnstileSiteKey, correo_habilitado }) => {
+    correoHabilitado = correo_habilitado;
+    document.querySelector('#securityNotice').hidden = !turnstileSiteKey;
+    document.querySelector('#emailLinks').hidden = !correoHabilitado;
+    document.querySelector('#managedAccess').hidden = correoHabilitado;
+    if (correoHabilitado) document.querySelector('#loginIdentifier').textContent = 'Usuario o correo verificado';
+    changeMode();
+  }).catch((error) => showMessage('No se pudo cargar el acceso', error.message, 'error'));
+}
