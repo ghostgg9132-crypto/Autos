@@ -18,8 +18,15 @@ jobs:
     name: Pruebas
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      # El repositorio usa el formato SHA-256 de Git, que actions/checkout no soporta: se descarga como tarball.
+      - name: Obtener el código
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          curl -fsSL -H "Authorization: Bearer $GH_TOKEN" \
+            "https://api.github.com/repos/${GITHUB_REPOSITORY}/tarball/${GITHUB_SHA}" | tar -xz --strip-components=1
+          ls -la
+      - uses: actions/setup-node@v5
         with:
           node-version: 24
           cache: npm
