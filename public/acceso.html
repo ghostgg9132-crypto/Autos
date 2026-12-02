@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="es-CL">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Acceso | Control de Flota</title>
+  <script src="/js/tema.js"></script>
+  <link rel="stylesheet" href="/tema.css?v=1.0.7">
+  <link rel="stylesheet" href="/portal.css?v=1.0.7">
+  <link rel="stylesheet" href="/acceso.css?v=1.0.7">
+  <link rel="stylesheet" href="/contrasena.css?v=1.0.7">
+  <link rel="stylesheet" href="/avisos.css">
+  <script src="/js/contrasena.js" defer></script>
+  <script src="/js/humano.js?v=1.0.7" defer></script>
+  <script src="/js/avisos.js" defer></script>
+  <script src="/js/publico.js?v=1.0.7" defer></script>
+</head>
+<body class="access">
+  <header class="site-header">
+    <div class="wrap bar">
+      <a class="brand-lockup" href="/" aria-label="Inicio de Control de Flota"><span class="brand-mark" aria-hidden="true">CF</span> Control de Flota</a>
+      <div class="header-controls">
+        <label class="theme-picker"><span>Tema</span><select name="tema" aria-label="Tema" data-theme-control><option value="system">Sistema</option><option value="light">Claro</option><option value="dark">Oscuro</option></select></label>
+        <a class="support-link access-header-contact" href="/#contacto">Contacto</a>
+      </div>
+    </div>
+  </header>
+  <main class="account wrap">
+    <div class="account-image" aria-hidden="true"></div>
+    <div class="account-card">
+      <h1 id="accessTitle" tabindex="-1">Iniciar sesión</h1>
+      <p id="accessDescription">Ingrese con su nombre de usuario.</p>
+      <form method="post" action="/acceso" id="loginForm">
+        <label><span id="loginIdentifier">Usuario</span><input name="usuario" autocomplete="username" autocapitalize="none" maxlength="254" required></label>
+        <div>
+          <label class="password-label" for="clave-ingreso">Contraseña</label>
+          <div class="password-group">
+            <input id="clave-ingreso" name="password" type="password" autocomplete="current-password" spellcheck="false" autocapitalize="none" maxlength="200" required>
+            <button class="password-toggle" type="button" aria-controls="clave-ingreso" aria-label="Mostrar contraseña" data-password-toggle="contraseña">Mostrar</button>
+          </div>
+        </div>
+        <button class="button primary" type="submit">Ingresar</button>
+        <div class="account-links" id="emailLinks" hidden><a href="#registrar">Crear cuenta</a><a href="#recuperar">Olvidé mi contraseña</a></div>
+        <p class="turnstile-notice" id="managedAccess" hidden>Para crear una cuenta o recuperar el acceso, solicite un enlace a su administrador.</p>
+      </form>
+      <form method="post" action="/acceso" id="registerForm" hidden>
+        <label>Correo electrónico<input name="email" type="email" autocomplete="email" autocapitalize="none" maxlength="254" required></label>
+        <button class="button primary" type="submit">Enviar enlace de verificación</button>
+        <a href="/acceso">Volver a iniciar sesión</a>
+      </form>
+      <form method="post" action="/acceso" id="recoverForm" hidden>
+        <label>Correo asociado a la cuenta<input name="email" type="email" autocomplete="email" maxlength="254" required></label>
+        <button class="button primary" type="submit">Enviar enlace</button>
+        <a href="/acceso">Volver a iniciar sesión</a>
+      </form>
+      <form method="post" action="/acceso" id="confirmForm" hidden>
+        <label id="registerName" hidden>Nombre completo<input name="nombre" autocomplete="name" minlength="2" maxlength="120" disabled></label>
+        <div>
+          <label class="password-label" for="clave-nueva">Nueva contraseña</label>
+          <div class="password-group">
+            <input id="clave-nueva" name="nueva" type="password" autocomplete="new-password" minlength="12" spellcheck="false" autocapitalize="none" maxlength="200" required>
+            <button class="password-toggle" type="button" aria-controls="clave-nueva" aria-label="Mostrar nueva contraseña" data-password-toggle="nueva contraseña">Mostrar</button>
+          </div>
+        </div>
+        <div>
+          <label class="password-label" for="clave-repetir">Confirmar contraseña</label>
+          <div class="password-group">
+            <input id="clave-repetir" name="repetir" type="password" autocomplete="new-password" minlength="12" spellcheck="false" autocapitalize="none" maxlength="200" required>
+            <button class="password-toggle" type="button" aria-controls="clave-repetir" aria-label="Mostrar confirmar contraseña" data-password-toggle="confirmar contraseña">Mostrar</button>
+          </div>
+        </div>
+        <button class="button primary" type="submit">Guardar contraseña</button>
+        <a href="#recuperar" id="newLink">Solicitar otro enlace</a>
+      </form>
+      <div id="accountStatus" class="aviso account-status" role="status" aria-live="polite" aria-atomic="true" tabindex="-1" hidden><strong data-aviso-titulo></strong><p data-aviso-detalle></p></div>
+      <p class="turnstile-notice" id="securityNotice" hidden>Protegido por Turnstile. <a href="https://www.cloudflare.com/turnstile-privacy-policy/" aria-label="Aviso de privacidad de Cloudflare Turnstile" rel="noreferrer">Privacidad</a></p>
+      <noscript>Active JavaScript para usar el portal.</noscript>
+    </div>
+  </main>
+  <footer class="site-footer"><div class="wrap footer-content">
+    <p class="copyright">© 2026 Gervasio Torres. Todos los derechos reservados.</p>
+    <nav class="access-footer-links" aria-label="Enlaces de acceso">
+      <a href="/" aria-label="Volver a la portada">Volver a la portada</a>
+      <a class="access-footer-contact" href="/#contacto">Contacto</a>
+    </nav>
+  </div></footer>
+</body>
+</html>

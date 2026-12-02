@@ -1,0 +1,44 @@
+.password-label {
+  display: inline-block;
+  color: var(--text);
+  font-weight: 650;
+}
+
+.password-group {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: stretch;
+  gap: .4rem;
+  margin-top: .42rem;
+  min-width: 0;
+}
+
+.password-group input {
+  min-width: 0;
+  width: 100%;
+}
+
+.password-group .password-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 4.4rem;
+  min-height: var(--control-height);
+  padding: .35rem .55rem;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--control-radius);
+  color: var(--accent-ink);
+  background: var(--surface);
+  font: 650 .875rem var(--font-ui);
+  cursor: pointer;
+}
+
+.password-group .password-toggle:hover { background: var(--surface-2); }
+
+.turnstile-widget {
+  grid-column: 1 / -1;
+  display: flex;
+  justify-content: center;
+  min-width: 0;
+}
+

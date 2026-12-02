@@ -1,0 +1,32 @@
+.aviso {
+  --aviso-fondo: var(--accent-soft);
+  --aviso-texto: var(--accent-ink);
+  padding: .75rem .9rem;
+  color: var(--aviso-texto);
+  background: var(--aviso-fondo);
+  border: 1px solid color-mix(in srgb, var(--aviso-texto) 45%, transparent);
+  border-inline-start: 4px solid var(--aviso-texto);
+  border-radius: 6px;
+  overflow-wrap: anywhere;
+}
+
+.aviso[data-variante="aviso"] {
+  --aviso-fondo: var(--amarillo-soft);
+  --aviso-texto: var(--st-amarillo);
+}
+
+.aviso[data-variante="error"] {
+  --aviso-fondo: var(--rojo-soft);
+  --aviso-texto: var(--bad);
+}
+
+.aviso[data-variante="exito"] {
+  --aviso-fondo: var(--verde-soft);
+  --aviso-texto: var(--good);
+}
+
+.aviso strong { display: block; margin: 0 0 .25rem; }
+.aviso p { color: inherit; margin: 0; }
+
+.account-status { margin-top: 1rem; }
+

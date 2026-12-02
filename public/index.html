@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="es-CL">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Control de Flota</title>
+  <script src="/js/tema.js"></script>
+  <link rel="stylesheet" href="/tema.css?v=1.0.7">
+  <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/contrasena.css?v=1.0.7">
+  <link rel="stylesheet" href="/avisos.css">
+</head>
+<body>
+  <div class="layout" hidden>
+    <aside class="sidebar" id="sidebar">
+      <a class="brand-lockup panel-brand" href="#/panel">
+        <span class="brand-mark" aria-hidden="true">CF</span>
+        <span><strong>Control de Flota</strong><small>Portal de gestión</small></span>
+      </a>
+      <nav id="nav" aria-label="Menú principal">
+        <div class="nav-sec">Resumen</div>
+        <a href="#/panel" data-r="panel"><svg viewBox="0 0 24 24"><path d="M4 13h6V4H4zm0 7h6v-5H4zm10 0h6v-9h-6zm0-16v5h6V4z"/></svg>Panel</a>
+        <a href="#/alertas" data-r="alertas"><svg viewBox="0 0 24 24"><path d="M12 22a2.5 2.5 0 0 0 2.5-2.5h-5A2.5 2.5 0 0 0 12 22zm7-6V11a7 7 0 0 0-5.5-6.8V3.5a1.5 1.5 0 0 0-3 0v.7A7 7 0 0 0 5 11v5l-2 2v1h18v-1z"/></svg>Alertas <span class="nav-badge" id="navAlertas" title="Alertas críticas"></span></a>
+        <div class="nav-sec">Flota</div>
+        <a href="#/vehiculos" data-r="vehiculos"><svg viewBox="0 0 24 24"><path d="M5 14l1.6-4.2A2 2 0 0 1 8.5 8.5h7a2 2 0 0 1 1.9 1.3L19 14v3h-2a1.5 1.5 0 0 1-3 0h-4a1.5 1.5 0 0 1-3 0H5z"/></svg>Vehículos</a>
+        <a href="#/conductores" data-r="conductores"><svg viewBox="0 0 24 24"><path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm0 2c-3.3 0-8 1.7-8 5v1h16v-1c0-3.3-4.7-5-8-5z"/></svg>Conductores</a>
+        <a href="#/incidentes" data-r="incidentes"><svg viewBox="0 0 24 24"><path d="M1 21h22L12 2zm12-3h-2v-2h2zm0-4h-2v-4h2z"/></svg>Incidentes</a>
+        <div class="nav-sec">Registro diario</div>
+        <a href="#/gastos" data-r="gastos"><svg viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zm1 14.9V19h-2v-1.1c-1.6-.3-2.8-1.3-2.9-2.8h1.7c.1.8.9 1.4 2.2 1.4 1.4 0 1.9-.7 1.9-1.2 0-.6-.4-1.2-2.1-1.6-1.9-.5-3.2-1.2-3.2-2.8 0-1.3 1-2.2 2.4-2.5V7h2v1.4c1.4.3 2.2 1.4 2.3 2.6h-1.7c0-.8-.5-1.4-1.8-1.4-1.2 0-1.8.5-1.8 1.2 0 .6.5 1 2.1 1.4s3.2 1.1 3.2 3c0 1.4-1 2.3-2.3 2.6z"/></svg>Gastos</a>
+        <a href="#/kilometraje" data-r="kilometraje"><svg viewBox="0 0 24 24"><path d="M12 4a9 9 0 0 0-9 9c0 2.4 1 4.6 2.5 6.2l1.4-1.4A7 7 0 1 1 19 13a7 7 0 0 1-1.9 4.8l1.4 1.4A9 9 0 0 0 12 4zm4.2 4.4-5 4.3a1.5 1.5 0 1 0 2.1 2.1z"/></svg>Kilometraje</a>
+        <div class="nav-sec">Sistema</div>
+        <a href="#/datos" data-r="datos"><svg viewBox="0 0 24 24"><path d="M19 9h-4V3H9v6H5l7 7zM5 18v2h14v-2z"/></svg>Importar / Exportar</a>
+        <a href="#/usuarios" data-r="usuarios" data-perm="admin"><svg viewBox="0 0 24 24"><path d="M16 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zm-8 0a3 3 0 1 0 0-6 3 3 0 0 0 0 6zm0 2c-2.3 0-7 1.2-7 3.5V19h14v-2.5C15 14.2 10.3 13 8 13zm8 0c-.3 0-.6 0-1 .1 1.2.8 2 2 2 3.4V19h6v-2.5c0-2.3-4.7-3.5-7-3.5z"/></svg>Usuarios</a>
+        <a href="#/ayuda" data-r="ayuda"><svg viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm1 17h-2v-2h2zm2.1-7.7-.9.9c-.7.7-1.2 1.3-1.2 2.8h-2v-.5c0-1.1.5-2.1 1.2-2.8l1.2-1.3A2 2 0 1 0 10 9H8a4 4 0 1 1 7.1 2.3z"/></svg>Ayuda y guía</a>
+      </nav>
+      <div class="user-box">
+        <div class="user-info"><span class="avatar" id="uAvatar"></span><div style="min-width:0"><strong id="uNombre"></strong><small id="uRol"></small></div></div>
+        <div class="user-actions">
+          <button type="button" class="btn-sm btn-ghost" id="bPass">Mi contraseña</button>
+          <button type="button" class="btn-sm btn-ghost" id="bLogout">Cerrar sesión</button>
+        </div>
+      </div>
+    </aside>
+    <div class="main">
+      <header class="topbar">
+        <button type="button" class="hamb btn-ghost" id="bMenu" aria-label="Abrir menú" aria-controls="sidebar" aria-expanded="false">☰</button>
+        <div class="search">
+          <svg viewBox="0 0 24 24"><path d="M10 2a8 8 0 1 0 4.9 14.3l5.4 5.4 1.4-1.4-5.4-5.4A8 8 0 0 0 10 2zm0 2a6 6 0 1 1 0 12 6 6 0 0 1 0-12z"/></svg>
+          <input type="search" id="gSearch" list="dl-global" placeholder="Buscar patente o conductor…" autocomplete="off" aria-label="Buscar patente o conductor">
+          <span class="kbd">/</span>
+          <datalist id="dl-global"></datalist>
+        </div>
+        <span class="spacer"></span>
+        <div class="menu-wrap" data-perm="editar">
+          <button type="button" class="btn-primary" id="bQuick" aria-haspopup="true">＋ <span class="lbl">Registrar</span> ▾</button>
+          <div class="menu" id="quickMenu" hidden>
+            <button type="button" data-q="gasto"><span class="mi">$</span><div>Gasto<span>Combustible, mantención, reparación…</span></div></button>
+            <button type="button" data-q="km"><span class="mi">⟳</span><div>Kilometraje de un vehículo<span>Lectura del odómetro</span></div></button>
+            <button type="button" data-q="kmlote"><span class="mi">≡</span><div>Carga rápida de kilometraje<span>Varios vehículos a la vez</span></div></button>
+            <button type="button" data-q="incidente"><span class="mi">⚠</span><div>Incidente<span>Multa, choque, falla, robo…</span></div></button>
+            <button type="button" data-q="vehiculo"><span class="mi">🚗</span><div>Vehículo nuevo</div></button>
+            <button type="button" data-q="conductor"><span class="mi">👤</span><div>Conductor nuevo</div></button>
+          </div>
+        </div>
+        <label class="theme-picker"><span>Tema</span><select name="tema" aria-label="Tema" data-theme-control><option value="system">Sistema</option><option value="light">Claro</option><option value="dark">Oscuro</option></select></label>
+        <a class="btn btn-ghost help-link" href="#/ayuda" aria-label="Ayuda" title="Ayuda">?</a>
+      </header>
+      <main id="view" tabindex="-1"></main>
+      <footer class="panel-footer"><p class="copyright">© 2026 Gervasio Torres. Todos los derechos reservados.</p></footer>
+    </div>
+  </div>
+
+  <div id="modal" class="modal" hidden></div>
+  <div id="toast" class="aviso toast" hidden><div role="status" aria-live="polite" aria-atomic="true"><strong data-aviso-titulo></strong><p data-aviso-detalle></p></div><button type="button" id="dismissToast" aria-label="Cerrar aviso">×</button></div>
+  <div id="tip" class="tip" hidden></div>
+  <script src="/charts.js"></script>
+  <script src="/js/validacion.js"></script>
+  <script src="/js/humano.js?v=1.0.7"></script>
+  <script src="/js/avisos.js"></script>
+  <script src="/js/core.js"></script>
+  <script src="/js/contrasena.js"></script>
+  <script src="/js/forms.js?v=1.0.7"></script>
+  <script src="/js/views.js?v=1.0.7"></script>
+  <script src="/js/main.js"></script>
+</body>
+</html>
