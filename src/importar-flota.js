@@ -12,7 +12,7 @@ const { displayRate, photoKey, category } = require('./fleet-reference/reference
 const assetRoot = path.join(__dirname, 'fleet-reference');
 const photos = new Map(require('./fleet-reference/fuentes-imagenes.json').map(entry => [entry.id, entry]));
 const types = { 'FURGON': 'Furgón', 'CAMIONETA': 'Camioneta', 'MOTO': 'Moto', 'STATION WAGON': 'Auto', 'AUTOMOVIL': 'Auto' };
-const exchange = 1024.61;
+const exchangeInCents = 102461;
 const ratesDate = '03/12/2026';
 
 function run() {
@@ -33,7 +33,7 @@ function run() {
     const image = photos.get(photoKey(v));
     if (!image) throw new Error('No se encontró imagen referencial para la fila ' + (index + 1) + '.');
     const { usd, poster } = displayRate(v);
-    const clp = Math.round(usd * exchange);
+    const clp = Math.round(usd * exchangeInCents / 100);
     return { ...v, plate, image, usd, clp, poster };
   });
 
