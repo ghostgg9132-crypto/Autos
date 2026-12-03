@@ -117,7 +117,7 @@ if (statusBox) {
       const type = returnParams.get('tipo');
       return location.replace('/?vehiculo=' + vehicle + (['arriendo','venta'].includes(type) ? '&tipo=' + type : ''));
     }
-    location.replace('/mi-cuenta');
+    location.replace('/mi-cuenta' + (returnParams.get('tab') === 'empresas' ? '?tab=empresas' : ''));
   }
   submit(login, 'login', 'entrar', (data) => data, afterLogin, 'No se pudo iniciar sesión');
   submit(recover, 'cuenta/recuperar', 'recuperar', (data) => data, (response) => showMessage('Revise su correo', response.mensaje, 'info', true), 'No se pudo solicitar la recuperación');

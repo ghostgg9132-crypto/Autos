@@ -15,8 +15,8 @@ const roleNames = { admin: 'Administrador', editor: 'Vendedor', lector: 'Cliente
 const states = { reservada: 'Reserva temporal', pago_pendiente: 'Pago pendiente', pagada: 'Pagado', vencida: 'Reserva vencida',
   cancelada: 'Cancelado', revision: 'En revisión', reembolsada: 'Reembolsado', rechazada: 'Pago rechazado' };
 const handoffStates = { pendiente: 'Pendiente de entrega', entregado: 'Entregado', devuelto: 'Devuelto' };
-const transmissions = ['Manual', 'Automática', 'Semiautomática', 'No aplica'];
-const fuels = ['Bencina', 'Gasolina', 'Diésel', 'Híbrido', 'Eléctrico', 'Gas', 'No aplica'];
+const transmissions = ['Manual', 'Automática', 'Semiautomática', 'No aplica', 'Por confirmar'];
+const fuels = ['Bencina', 'Gasolina', 'Diésel', 'Híbrido', 'Eléctrico', 'Gas', 'No aplica', 'Por confirmar'];
 const imageKinds = [['compacto', 'Auto compacto'], ['suv', 'SUV'], ['camioneta', 'Camioneta'], ['van', 'Van'],
   ['electrico', 'Eléctrico'], ['moto', 'Moto']];
 let profile = null;
@@ -33,6 +33,7 @@ function esc(value) {
 }
 
 function price(value) { return money.format(Number(value) || 0); }
+function usd(value) { return 'US$ ' + Number(value).toLocaleString('es-CL'); }
 function date(value) { return /^\d{4}-\d{2}-\d{2}$/.test(value || '') ? dates.format(new Date(value + 'T12:00:00Z')) : '—'; }
 function timestamp(value) { return value && Number.isFinite(Number(value)) ? chileTime.format(new Date(Number(value))) : '—'; }
 function vehicleName(item) { return [item.marca, item.modelo].filter(Boolean).join(' '); }
@@ -189,7 +190,7 @@ function renderCatalog() {
         <h3>${esc(vehicleName(item))}</h3><span class="card-location">${esc(item.comuna)} · ${esc(item.anio)}</span>
         <ul class="card-specs" aria-label="Características">${specs(item)}</ul>
         <div class="card-price"><div><strong class="price-amount">${price(displayedPrice(item))}</strong>
-          <span class="price-note">${mode === 'venta' ? 'total' : '/ día'}${item.descripcion?.startsWith('PRUEBA:') ? ' · valor de prueba' : ''}</span></div>
+          <span class="price-note">${mode === 'arriendo' && item.tarifa_usd ? 'CLP · ' + esc(usd(item.tarifa_usd)) + ' · ' : ''}${mode === 'venta' ? 'total' : '/ día'}${mode === 'arriendo' && item.referencia_tarifa ? ' · Referencial' : ''}</span></div>
           <button type="button" class="btn btn-outline btn-small" data-vehicle="${esc(item.id)}" aria-label="Ver ficha de ${esc(vehicleName(item))}">Ver ficha</button></div>
       </div>
     </article>`).join('') : empty('No encontramos vehículos', 'Prueba con otra ubicación, categoría o fechas.',
@@ -246,7 +247,8 @@ function bookingForm(item, kind) {
       <div class="quote-summary" id="localQuote" aria-live="polite"></div>
       ${formMessage}
       <div class="dialog-actions">
-        ${!profile ? `<a class="btn btn-primary" href="${signIn}">Iniciar sesión para ${rent ? 'arrendar' : 'comprar'}</a>`
+        ${rent && item.referencia_tarifa ? `<a class="btn btn-primary" href="mailto:jpdelsante@mvv.cl?subject=${encodeURIComponent('Cotización de arriendo: ' + vehicleName(item))}">Solicitar cotización</a>`
+          : !profile ? `<a class="btn btn-primary" href="${signIn}">Iniciar sesión para ${rent ? 'arrendar' : 'comprar'}</a>`
           : profile.rol !== 'lector' ? '<p class="form-note">Las reservas y compras se realizan desde una cuenta de Cliente.</p>'
           : !market.proveedores.length ? '<p class="form-note">El pago en línea no está disponible por el momento.</p>'
           : `<button class="btn btn-primary" type="submit">${rent ? 'Reservar arriendo' : 'Continuar con la compra'}</button>`}
@@ -277,8 +279,9 @@ function details(item, selected) {
     const days = dateSpan(start, end);
     const total = modeTotal(item, rent, days);
     $('#localQuote').innerHTML = rent
-      ? `<p>${price(item.tarifa)} por día${days ? ' · ' + days + (days === 1 ? ' día' : ' días') : ''}</p>
-         ${days ? `<p><strong>${price(total)} CLP</strong> por el arriendo</p>` : '<p>Selecciona las fechas para calcular el total.</p>'}
+      ? `<p>${price(item.tarifa)} CLP por día${item.tarifa_usd ? ' · ' + usd(item.tarifa_usd) : ''}${days ? ' · ' + days + (days === 1 ? ' día' : ' días') : ''}</p>
+         ${days ? `<p><strong>${price(total)} CLP</strong> ${item.referencia_tarifa ? 'estimados' : 'por el arriendo'}</p>` : '<p>Selecciona las fechas para calcular el total.</p>'}
+         ${item.referencia_tarifa ? '<p>Valores referenciales. Confirma la tarifa final y la disponibilidad antes de reservar.</p>' : ''}
          <p>Garantía informada por el vendedor ${price(item.garantia)} CLP. Se presenta por separado.</p>
          <p>${Number(item.kilometros) ? esc(item.kilometros) + ' km incluidos por día.' : 'Kilometraje por coordinar con el vendedor.'}</p>`
       : `<strong>${price(total)} CLP</strong>`;
@@ -478,7 +481,7 @@ function tabDefinitions() {
 function tabTitle() { return tabDefinitions().find(([id]) => id === accountTab)?.[1] || 'Pedidos'; }
 function renderAccountButtons() {
   $('#accountActions').innerHTML = (profile.rol === 'admin' ?
-    '<a class="btn btn-outline" href="/app#/usuarios">Gestionar usuarios</a><a class="btn btn-outline" href="/app">Gestión de flota</a>' :
+    '<a class="btn btn-outline" href="/mi-cuenta?tab=empresas">Gestionar empresas</a><a class="btn btn-outline" href="/app#/usuarios">Gestionar usuarios</a><a class="btn btn-outline" href="/app">Gestión de flota</a>' :
     '<a class="btn btn-outline" href="/?seccion=flota#catalogo">Ver catálogo</a>') +
     '<button class="btn btn-amber" id="logOut" type="button">Cerrar sesión</button>';
   $('#logOut').addEventListener('click', async () => {
@@ -546,7 +549,9 @@ async function editCompany(item = {}) {
     ${input('Dirección (opcional)', 'direccion', item.direccion, 'maxlength="200"')}
     <fieldset class="checkboxes wide"><legend>Estado</legend>${checkbox('Empresa activa', 'activo', item.activo ?? true)}</fieldset>
     ${formMessage}<div class="wide dialog-actions">${closeButton}<button class="btn btn-primary" type="submit">Guardar empresa</button></div></form>`);
-  wrapForm($('#companyForm'), async entries => {
+  const form = $('#companyForm');
+  form.elements.vendedor_id.required = true;
+  wrapForm(form, async entries => {
     const body=Object.fromEntries(entries);body.activo=entries.has('activo');
     await api(marketPath+'/empresas'+(item.id?'/'+encodeURIComponent(item.id):''),{method:item.id?'PUT':'POST',body});
     dialog.close();await loadAccount();notify(item.id?'Empresa actualizada.':'Empresa creada y asignada al vendedor.');
@@ -646,7 +651,7 @@ async function editListing(item = {}) {
       ${input('Patente privada (opcional)', 'patente', item.patente, 'maxlength="10" autocapitalize="characters"')}
       ${select('Transmisión', 'transmision', transmissions, item.transmision)}
       ${select('Combustible', 'combustible', fuels, item.combustible)}
-      ${input('Asientos', 'asientos', item.asientos ?? 5, 'type="number" min="1" max="90" required')}
+      ${input('Asientos (0 si falta confirmar)', 'asientos', item.asientos ?? 5, 'type="number" min="0" max="90" required')}
       ${select('Foto referencial', 'foto_ejemplo', imageKinds, item.foto_ejemplo)}
       ${sellers.length ? select('Vendedor responsable', 'vendedor_id', [[profile.id, 'Mi cuenta'], ...sellers.filter(seller => seller.id !== profile.id).map(seller => [seller.id, seller.nombre])], profile.id) : ''}
       <label class="wide">Foto del vehículo (opcional)<input name="archivo_foto" type="file" accept="image/jpeg,image/png,image/webp"></label>
@@ -654,6 +659,8 @@ async function editListing(item = {}) {
       <fieldset class="checkboxes wide"><legend>Modalidad de oferta</legend>
         ${checkbox('Arriendo', 'renta', item.renta ?? true)} ${checkbox('Venta', 'venta', item.venta)} ${checkbox('Visible en el catálogo', 'publicado', item.publicado ?? true)}</fieldset>
       <label data-rental-price>Tarifa por día (CLP)<input name="tarifa" value="${esc(item.tarifa || '')}" type="number" min="500" max="3000000" step="1"></label>
+      <label>Tarifa referencial por día (USD, opcional)<input name="tarifa_usd" value="${esc(item.tarifa_usd || '')}" type="number" min="0" max="100000" step="1"></label>
+      <fieldset class="checkboxes wide"><legend>Confirmación del valor de arriendo</legend>${checkbox('Tarifa referencial. Solicitar cotización antes de reservar', 'referencia_tarifa', item.referencia_tarifa)}</fieldset>
       <label data-sale-price>Precio de venta (CLP)<input name="precio" value="${esc(item.precio || '')}" type="number" min="1000" max="500000000" step="1"></label>
       ${input('Garantía informativa (CLP)', 'garantia', item.garantia ?? 0, 'type="number" min="0" max="5000000" step="1"')}
       ${input('Km incluidos por día', 'kilometros', item.kilometros ?? 0, 'type="number" min="0" max="3000" step="1"')}
@@ -685,9 +692,9 @@ async function editListing(item = {}) {
     const file = data.archivo_foto;
     const photo = file?.size ? await photoPreview(file) : null;
     delete data.archivo_foto;
-    for (const flag of ['renta', 'venta', 'publicado']) data[flag] = entries.has(flag);
+    for (const flag of ['renta', 'venta', 'publicado', 'referencia_tarifa']) data[flag] = entries.has(flag);
     if (!data.venta && !data.renta) throw new Error('Selecciona Arriendo, Venta o ambas modalidades.');
-    for (const field of ['tarifa', 'precio', 'garantia', 'kilometros', 'asientos', 'anio']) data[field] = Number(data[field] || 0);
+    for (const field of ['tarifa', 'tarifa_usd', 'precio', 'garantia', 'kilometros', 'asientos', 'anio']) data[field] = Number(data[field] || 0);
     if (data.vendedor_id) data.vendedor_id = Number(data.vendedor_id);
     if (data.renta && data.tarifa <= 0 || data.venta && data.precio <= 0) throw new Error('Ingresa un precio mayor a cero para cada modalidad seleccionada.');
     const endpoint = '/vehiculos' + (item.id ? '/' + encodeURIComponent(item.id) : '');
@@ -718,7 +725,9 @@ async function setupAccount() {
     profile.rol === 'editor' ? 'Publica vehículos y revisa los pedidos de tus clientes.' : 'Revisa tus compras, arriendos y comprobantes.';
   renderAccountButtons();
   const requestedOrder = address.searchParams.get('pedido');
-  accountTab = requestedOrder ? 'pedidos' : tabDefinitions()[0][0];
+  const requestedTab = address.searchParams.get('tab');
+  const allowedTab = tabDefinitions().some(([key]) => key === requestedTab);
+  accountTab = requestedOrder ? 'pedidos' : allowedTab ? requestedTab : tabDefinitions()[0][0];
   $('#accountTabs').innerHTML = tabDefinitions().map(([key, label]) =>
     `<button class="tab-button" type="button" data-account-tab="${esc(key)}">${esc(label)}</button>`).join('');
   await loadAccount();

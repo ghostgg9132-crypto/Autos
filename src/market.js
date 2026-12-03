@@ -57,6 +57,13 @@ function init(db) {
     );
   `);
   companies.init(db);
+  const columns = db.prepare('PRAGMA table_info(publicaciones)').all();
+  if (!columns.some(column => column.name === 'tarifa_usd')) {
+    db.exec("ALTER TABLE publicaciones ADD COLUMN tarifa_usd INTEGER NOT NULL DEFAULT 0");
+  }
+  if (!columns.some(column => column.name === 'referencia_tarifa')) {
+    db.exec("ALTER TABLE publicaciones ADD COLUMN referencia_tarifa INTEGER NOT NULL DEFAULT 0");
+  }
   if (!db.prepare('PRAGMA table_info(pedidos_mercado)').all().some(column => column.name === 'entrega')) {
     db.exec("ALTER TABLE pedidos_mercado ADD COLUMN entrega TEXT NOT NULL DEFAULT 'pendiente'");
   }
@@ -111,7 +118,7 @@ function dbListing(db, id) {
 function viewListing(row, owner = false) {
   const { patente, vendedor_activo, foto_actualizada, ...publicFields } = row;
   const foto = foto_actualizada ? '/fotos-renta/' + row.id + '?v=' + foto_actualizada : '/mercado/' + row.foto_ejemplo + '.jpg';
-  return { ...publicFields, foto, foto_referencial: !foto_actualizada || row.descripcion.startsWith('PRUEBA:'), ...(owner ? { patente } : {}) };
+  return { ...publicFields, vendedor: owner ? row.vendedor : row.empresa_nombre || row.vendedor, foto, foto_referencial: !foto_actualizada || (row.descripcion.startsWith('PRUEBA:') || row.descripcion.includes('Imagen referencial:')), ...(owner ? { patente } : {}) };
 }
 function ensureSeller(user) {
   if (!['admin','editor'].includes(user.rol)) throw fail(403, 'Esta función está reservada para Vendedor y Administrador.');
@@ -132,11 +139,13 @@ function saveListing(db, user, b, id) {
   if (patente && !/^[A-Z0-9]{3,8}$/.test(patente)) throw fail(400, 'Ingrese una patente válida, sin puntos ni caracteres especiales.');
   const categoria = option(b.categoria, categories, 'una categoría');
   const comuna = text(b.comuna, 'la comuna o ciudad de entrega', 65, 2);
-  const transmision = option(b.transmision, ['Manual','Automática','Semiautomática','No aplica'], 'una transmisión');
-  const combustible = option(b.combustible, ['Bencina','Gasolina','Diésel','Híbrido','Eléctrico','Gas','No aplica'], 'el tipo de energía');
+  const transmision = option(b.transmision, ['Manual','Automática','Semiautomática','No aplica','Por confirmar'], 'una transmisión');
+  const combustible = option(b.combustible, ['Bencina','Gasolina','Diésel','Híbrido','Eléctrico','Gas','No aplica','Por confirmar'], 'el tipo de energía');
   const renta = flag(b.renta), venta = flag(b.venta);
   if (!renta && !venta) throw fail(400, 'Elija si ofrecerá el vehículo para arriendo, venta o ambos.');
-  const tarifa = renta ? number(b.tarifa, 'la tarifa diaria', 500, 3_000_000) : 0;
+  const reference = renta ? flag(b.referencia_tarifa ?? previous?.referencia_tarifa) : 0;
+  const tarifa = renta ? number(b.tarifa, 'la tarifa diaria en CLP', 500, 3_000_000) : 0;
+  const usd = renta ? number(b.tarifa_usd ?? previous?.tarifa_usd ?? 0, 'la tarifa informativa en USD', 0, 100_000) : 0;
   const precio = venta ? number(b.precio, 'el precio de venta', 1000, 500_000_000) : 0;
   const garantia = renta ? number(b.garantia ?? 0, 'la garantía', 0, 5_000_000) : 0;
   const kilometros = renta ? number(b.kilometros ?? 0, 'el kilometraje por día', 0, 3000) : 0;
@@ -151,8 +160,8 @@ function saveListing(db, user, b, id) {
     throw fail(400, 'Seleccione una empresa asignada al vendedor. Si no aparece ninguna, pida al administrador que la registre y asigne.');
   }
   const values = [empresa, patente, marca, modelo, number(b.anio, 'el año', 1900, new Date().getFullYear() + 2),
-    categoria, comuna, transmision, combustible, number(b.asientos ?? 1, 'los asientos', 1, 90),
-    text(b.descripcion ?? '', 'la descripción', 1600, 0), foto, renta, venta, tarifa, precio, garantia, kilometros, flag(b.publicado)];
+    categoria, comuna, transmision, combustible, number(b.asientos ?? 1, 'los asientos', 0, 90),
+    text(b.descripcion ?? '', 'la descripción', 1600, 0), foto, renta, venta, tarifa, usd, reference, precio, garantia, kilometros, flag(b.publicado)];
   return atomic(db, () => {
     if (!db.prepare("SELECT id FROM usuarios WHERE id=? AND activo=1 AND rol IN ('admin','editor') AND registro_pendiente=0 AND (email_verificado=1 OR alta_manual=1)").get(vendedor)) {
       throw fail(400, 'Seleccione un vendedor activo.');
@@ -163,12 +172,12 @@ function saveListing(db, user, b, id) {
     const now = Date.now();
     if (id) {
       db.prepare(`UPDATE publicaciones SET empresa_id=?,patente=?,marca=?,modelo=?,anio=?,categoria=?,comuna=?,transmision=?,combustible=?,
-        asientos=?,descripcion=?,foto_ejemplo=?,renta=?,venta=?,tarifa=?,precio=?,garantia=?,kilometros=?,publicado=?,actualizado=? WHERE id=?`)
+        asientos=?,descripcion=?,foto_ejemplo=?,renta=?,venta=?,tarifa=?,tarifa_usd=?,referencia_tarifa=?,precio=?,garantia=?,kilometros=?,publicado=?,actualizado=? WHERE id=?`)
         .run(...values, now, id);
     } else {
       id = Number(db.prepare(`INSERT INTO publicaciones(vendedor_id,empresa_id,patente,marca,modelo,anio,categoria,comuna,transmision,combustible,
-        asientos,descripcion,foto_ejemplo,renta,venta,tarifa,precio,garantia,kilometros,publicado,creado,actualizado)
-        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(vendedor, ...values, now, now).lastInsertRowid);
+        asientos,descripcion,foto_ejemplo,renta,venta,tarifa,tarifa_usd,referencia_tarifa,precio,garantia,kilometros,publicado,creado,actualizado)
+        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(vendedor, ...values, now, now).lastInsertRowid);
     }
     auth.log(db, user, previous ? 'Editó publicación comercial' : 'Creó publicación comercial', String(id));
     return viewListing(dbListing(db, id), true);
@@ -235,6 +244,7 @@ function reserve(db, user, body) {
   return atomic(db, () => {
     const listing = publicListing(db, listingId);
     if ((type === 'arriendo' && !listing.renta) || (type === 'venta' && !listing.venta)) throw fail(409, 'El vehículo no ofrece esa modalidad.');
+    if (type === 'arriendo' && listing.referencia_tarifa) throw fail(409, 'Solicite una cotización definitiva antes de reservar este vehículo.');
     const now = Date.now();
     const existing = db.prepare(`SELECT id FROM pedidos_mercado WHERE comprador_id=? AND publicacion_id=? AND tipo=?
       AND desde IS ? AND hasta IS ? AND vence>? AND estado IN ('reservada','pago_pendiente','rechazada')`).get(user.id, listingId, type, from, to, now);
@@ -443,7 +453,7 @@ function ownListings(db,user) {
 }
 function sellers(db,user) {
   if (user.rol !== 'admin') throw fail(403,'Solo el administrador puede gestionar vendedores.');
-  return db.prepare("SELECT id,nombre FROM usuarios WHERE rol IN ('admin','editor') AND activo=1 AND registro_pendiente=0 ORDER BY nombre").all();
+  return db.prepare("SELECT id,nombre FROM usuarios WHERE rol IN ('admin','editor') AND activo=1 AND registro_pendiente=0 AND (email_verificado=1 OR alta_manual=1) AND length(password_hash)>0 ORDER BY nombre").all();
 }
 
 module.exports = { init, categories, comunas, catalog, publicListing, saveListing, reserve, allOrders, getOrder,

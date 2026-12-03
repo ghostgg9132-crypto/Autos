@@ -1286,7 +1286,9 @@ const server = http.createServer({ maxHeaderSize: 8192 }, async (req, res) => {
       if (!user) {
         if (privateAsset) throw httpError(401, 'Sesión no iniciada');
         const order = url.searchParams.get('pedido');
-        res.writeHead(302,{ Location:'/acceso' + (order && /^CF-[a-f0-9]{24}$/.test(order) ? '?pedido=' + order : '') });
+        const companiesTab = url.pathname === '/mi-cuenta' && url.searchParams.get('tab') === 'empresas';
+        const returnQuery = order && /^CF-[a-f0-9]{24}$/.test(order) ? '?pedido=' + order : companiesTab ? '?tab=empresas' : '';
+        res.writeHead(302,{ Location:'/acceso' + returnQuery });
         return res.end();
       }
       if ((privateAsset || url.pathname === '/app') && user.rol !== 'admin') {

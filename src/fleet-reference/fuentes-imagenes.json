@@ -1,0 +1,288 @@
+[
+  {
+    "id": "partner",
+    "busqueda": "Peugeot Partner 2016",
+    "titulo": "2016 Peugeot Partner 850 S L1 HDi 1.6 Front.jpg",
+    "autor": "Vauxford",
+    "fuente": "https://commons.wikimedia.org/wiki/File:2016_Peugeot_Partner_850_S_L1_HDi_1.6_Front.jpg",
+    "licencia": "https://creativecommons.org/licenses/by-sa/4.0",
+    "archivo": "imagenes/partner.jpg",
+    "nota": "Fotografía referencial; redimensionada y convertida a JPEG.",
+    "licencia_nombre": "CC BY-SA 4.0"
+  },
+  {
+    "id": "swift",
+    "busqueda": "Suzuki Swift 2018",
+    "titulo": "2018 Suzuki Swift SZ5 Boosterjet SHVS 1.0 Front.jpg",
+    "autor": "Vauxford",
+    "fuente": "https://commons.wikimedia.org/wiki/File:2018_Suzuki_Swift_SZ5_Boosterjet_SHVS_1.0_Front.jpg",
+    "licencia": "https://creativecommons.org/licenses/by-sa/4.0",
+    "archivo": "imagenes/swift.jpg",
+    "nota": "Fotografía referencial; redimensionada y convertida a JPEG.",
+    "licencia_nombre": "CC BY-SA 4.0"
+  },
+  {
+    "id": "rav4",
+    "busqueda": "Toyota RAV4 2018",
+    "titulo": "2018 Toyota RAV4 2.0 CVT 4WD Adventure front.jpg",
+    "autor": "Throwawayacc222",
+    "fuente": "https://commons.wikimedia.org/wiki/File:2018_Toyota_RAV4_2.0_CVT_4WD_Adventure_front.jpg",
+    "licencia": "https://creativecommons.org/publicdomain/zero/1.0/deed.en",
+    "archivo": "imagenes/rav4.jpg",
+    "nota": "Fotografía referencial; redimensionada y convertida a JPEG.",
+    "licencia_nombre": "CC0"
+  },
+  {
+    "id": "actyon",
+    "busqueda": "SsangYong Actyon Sports",
+    "archivo": "imagenes/actyon.png",
+    "tipo": "Imagen generada con IA",
+    "nota": "Ilustración referencial generada; no representa una unidad real."
+  },
+  {
+    "id": "sonet",
+    "busqueda": "Kia Sonet 2022",
+    "titulo": "2022 Kia Sonet GL 1.5AT gray front view in Brunei.jpg",
+    "autor": "AIMHO'S REBELLION 8490s",
+    "fuente": "https://commons.wikimedia.org/wiki/File:2022_Kia_Sonet_GL_1.5AT_gray_front_view_in_Brunei.jpg",
+    "licencia": "https://creativecommons.org/licenses/by-sa/4.0",
+    "archivo": "imagenes/sonet.jpg",
+    "nota": "Fotografía referencial; redimensionada y convertida a JPEG.",
+    "licencia_nombre": "CC BY-SA 4.0"
+  },
+  {
+    "id": "seltos",
+    "busqueda": "Kia Seltos 2022",
+    "titulo": "2022 Kia Seltos (gray, front).jpg",
+    "autor": "Ethan Llamas",
+    "fuente": "https://commons.wikimedia.org/wiki/File:2022_Kia_Seltos_(gray,_front).jpg",
+    "licencia": "https://creativecommons.org/licenses/by-sa/4.0",
+    "archivo": "imagenes/seltos.jpg",
+    "nota": "Fotografía referencial; redimensionada y convertida a JPEG.",
+    "licencia_nombre": "CC BY-SA 4.0"
+  },
+  {
+    "id": "f150",
+    "busqueda": "Ford F-150 2022",
+    "archivo": "imagenes/f150.png",
+    "tipo": "Imagen generada con IA",
+    "nota": "Ilustración referencial generada; no representa una unidad real."
+  },
+  {
+    "id": "sm3",
+    "busqueda": "Renault Samsung SM3",
+    "titulo": "20100801 renault samsung sm3 1.jpg",
+    "autor": "Chu",
+    "fuente": "https://commons.wikimedia.org/wiki/File:20100801_renault_samsung_sm3_1.jpg",
+    "licencia": "https://creativecommons.org/licenses/by-sa/3.0/",
+    "archivo": "imagenes/sm3.jpg",
+    "nota": "Fotografía referencial.",
+    "licencia_nombre": "CC BY-SA 3.0"
+  },
+  {
+    "id": "c350",
+    "busqueda": "Mercedes C350 2013",
+    "archivo": "imagenes/c350.png",
+    "tipo": "Imagen generada con IA",
+    "nota": "Ilustración referencial generada; no representa una unidad real."
+  },
+  {
+    "id": "c180",
+    "busqueda": "Mercedes C180 2016",
+    "archivo": "imagenes/c180.png",
+    "tipo": "Imagen generada con IA",
+    "nota": "Ilustración referencial generada; no representa una unidad real."
+  },
+  {
+    "id": "voyage",
+    "busqueda": "Volkswagen Voyage 2020",
+    "archivo": "imagenes/voyage.png",
+    "tipo": "Imagen generada con IA",
+    "nota": "Ilustración referencial generada; no representa una unidad real."
+  },
+  {
+    "id": "yaris_sport",
+    "busqueda": "Toyota Yaris Sport 2009",
+    "titulo": "Toyota Yaris Sport 1.3 XLi 2009 (12489308133).jpg",
+    "autor": "order_242 from Chile",
+    "fuente": "https://commons.wikimedia.org/wiki/File:Toyota_Yaris_Sport_1.3_XLi_2009_(12489308133).jpg",
+    "licencia": "https://creativecommons.org/licenses/by-sa/2.0",
+    "archivo": "imagenes/yaris_sport.jpg",
+    "nota": "Fotografía referencial; redimensionada y convertida a JPEG.",
+    "licencia_nombre": "CC BY-SA 2.0"
+  },
+  {
+    "id": "corolla",
+    "busqueda": "Toyota Corolla 2010",
+    "archivo": "imagenes/corolla.png",
+    "tipo": "Imagen generada con IA",
+    "nota": "Ilustración referencial generada; no representa una unidad real."
+  },
+  {
+    "id": "ml350",
+    "busqueda": "Mercedes ML 350 2012",
+    "titulo": "Mercedes-Benz ML 350 BlueTEC (W 166) – Frontansicht, 17. März 2012, Düsseldorf.jpg",
+    "autor": "M 93",
+    "fuente": "https://commons.wikimedia.org/wiki/File:Mercedes-Benz_ML_350_BlueTEC_(W_166)_%E2%80%93_Frontansicht,_17._M%C3%A4rz_2012,_D%C3%BCsseldorf.jpg",
+    "licencia": "https://creativecommons.org/licenses/by-sa/3.0/de/deed.en",
+    "archivo": "imagenes/ml350.jpg",
+    "nota": "Fotografía referencial; redimensionada y convertida a JPEG.",
+    "licencia_nombre": "CC BY-SA 3.0 de"
+  },
+  {
+    "id": "bmw316",
+    "busqueda": "BMW 316i F30",
+    "titulo": "BMW 316i (F30) registered May 2013 1598cc 02.JPG",
+    "autor": "Charles01",
+    "fuente": "https://commons.wikimedia.org/wiki/File:BMW_316i_(F30)_registered_May_2013_1598cc_02.JPG",
+    "licencia": "https://creativecommons.org/licenses/by-sa/3.0",
+    "archivo": "imagenes/bmw316.jpg",
+    "nota": "Fotografía referencial; redimensionada y convertida a JPEG.",
+    "licencia_nombre": "CC BY-SA 3.0"
+  },
+  {
+    "id": "navara",
+    "busqueda": "Nissan NP300 Navara 2018",
+    "titulo": "2018 Nissan Navara 2.5 VL Plus (17).jpg",
+    "autor": "Bindydad123",
+    "fuente": "https://commons.wikimedia.org/wiki/File:2018_Nissan_Navara_2.5_VL_Plus_(17).jpg",
+    "licencia": "https://creativecommons.org/licenses/by-sa/4.0",
+    "archivo": "imagenes/navara.jpg",
+    "nota": "Fotografía referencial; redimensionada y convertida a JPEG.",
+    "licencia_nombre": "CC BY-SA 4.0"
+  },
+  {
+    "id": "ciaz",
+    "busqueda": "Suzuki Ciaz 2018",
+    "titulo": "Suzuki Ciaz 1.4 GLX 2018.jpg",
+    "autor": "RL GNZLZ",
+    "fuente": "https://commons.wikimedia.org/wiki/File:Suzuki_Ciaz_1.4_GLX_2018.jpg",
+    "licencia": "https://creativecommons.org/licenses/by-sa/4.0",
+    "archivo": "imagenes/ciaz.jpg",
+    "nota": "Fotografía referencial; redimensionada y convertida a JPEG.",
+    "licencia_nombre": "CC BY-SA 4.0"
+  },
+  {
+    "id": "dokker",
+    "busqueda": "Renault Dokker 2018",
+    "archivo": "imagenes/dokker.png",
+    "tipo": "Imagen generada con IA",
+    "nota": "Ilustración referencial generada; no representa una unidad real."
+  },
+  {
+    "id": "cayenne",
+    "busqueda": "Porsche Cayenne 2018",
+    "titulo": "2018 Porsche Cayenne S Front.jpg",
+    "autor": "Vauxford",
+    "fuente": "https://commons.wikimedia.org/wiki/File:2018_Porsche_Cayenne_S_Front.jpg",
+    "licencia": "https://creativecommons.org/licenses/by-sa/4.0",
+    "archivo": "imagenes/cayenne.jpg",
+    "nota": "Fotografía referencial; redimensionada y convertida a JPEG.",
+    "licencia_nombre": "CC BY-SA 4.0"
+  },
+  {
+    "id": "explorer",
+    "busqueda": "Ford Explorer 2019",
+    "archivo": "imagenes/explorer.png",
+    "tipo": "Imagen generada con IA",
+    "nota": "Ilustración referencial generada; no representa una unidad real."
+  },
+  {
+    "id": "bmw328",
+    "busqueda": "2013 BMW 328i F30",
+    "titulo": "BMW 328i (F30) front.JPG",
+    "autor": "Tokumeigakarinoaoshima",
+    "fuente": "https://commons.wikimedia.org/wiki/File:BMW_328i_(F30)_front.JPG",
+    "licencia": "https://creativecommons.org/licenses/by-sa/3.0",
+    "archivo": "imagenes/bmw328.jpg",
+    "nota": "Fotografía referencial; redimensionada y convertida a JPEG.",
+    "licencia_nombre": "CC BY-SA 3.0"
+  },
+  {
+    "id": "s560",
+    "busqueda": "Mercedes S560 2018",
+    "titulo": "Mercedes-Benz S560 4MATIC long (V222) front.jpg",
+    "autor": "Tokumeigakarinoaoshima",
+    "fuente": "https://commons.wikimedia.org/wiki/File:Mercedes-Benz_S560_4MATIC_long_(V222)_front.jpg",
+    "licencia": "https://creativecommons.org/licenses/by-sa/4.0",
+    "archivo": "imagenes/s560.jpg",
+    "nota": "Fotografía referencial; redimensionada y convertida a JPEG.",
+    "licencia_nombre": "CC BY-SA 4.0"
+  },
+  {
+    "id": "hunter",
+    "busqueda": "Changan Hunter pickup",
+    "titulo": "2023 Changan Hunter Plus front.jpg",
+    "autor": "Throwawayacc222",
+    "fuente": "https://commons.wikimedia.org/wiki/File:2023_Changan_Hunter_Plus_front.jpg",
+    "licencia": "https://creativecommons.org/publicdomain/zero/1.0/deed.en",
+    "archivo": "imagenes/hunter.jpg",
+    "nota": "Fotografía referencial; redimensionada y convertida a JPEG.",
+    "licencia_nombre": "CC0"
+  },
+  {
+    "id": "dfsk500",
+    "busqueda": "DFSK 500",
+    "titulo": "DFSK Glory 500 1.5 front 2024.jpg",
+    "autor": "Corvettec6r",
+    "fuente": "https://commons.wikimedia.org/wiki/File:DFSK_Glory_500_1.5_front_2024.jpg",
+    "licencia": "https://creativecommons.org/licenses/by/4.0",
+    "archivo": "imagenes/dfsk500.jpg",
+    "nota": "Fotografía referencial; redimensionada y convertida a JPEG.",
+    "licencia_nombre": "CC BY 4.0"
+  },
+  {
+    "id": "yaris_sedan",
+    "busqueda": "Toyota Yaris sedan 2011",
+    "archivo": "imagenes/yaris_sedan.png",
+    "tipo": "Imagen generada con IA",
+    "nota": "Ilustración referencial generada; no representa una unidad real."
+  },
+  {
+    "id": "symbol",
+    "busqueda": "Renault Symbol Expression",
+    "titulo": "Renault Symbol 1.6 Expression 2015.jpg",
+    "autor": "RL GNZLZ",
+    "fuente": "https://commons.wikimedia.org/wiki/File:Renault_Symbol_1.6_Expression_2015.jpg",
+    "licencia": "https://creativecommons.org/licenses/by-sa/2.0",
+    "archivo": "imagenes/symbol.jpg",
+    "nota": "Fotografía referencial; redimensionada y convertida a JPEG.",
+    "licencia_nombre": "CC BY-SA 2.0"
+  },
+  {
+    "id": "dzire",
+    "busqueda": "Suzuki Swift Dzire 2017",
+    "titulo": "Suzuki Swift Dzire (53423685616).jpg",
+    "autor": "Jason Lawrence from New York",
+    "fuente": "https://commons.wikimedia.org/wiki/File:Suzuki_Swift_Dzire_(53423685616).jpg",
+    "licencia": "https://creativecommons.org/licenses/by/2.0",
+    "archivo": "imagenes/dzire.jpg",
+    "nota": "Fotografía referencial; redimensionada y convertida a JPEG.",
+    "licencia_nombre": "CC BY 2.0"
+  },
+  {
+    "id": "golf",
+    "busqueda": "Volkswagen Golf A7 2020",
+    "archivo": "imagenes/golf.png",
+    "tipo": "Imagen generada con IA",
+    "nota": "Ilustración referencial generada; no representa una unidad real."
+  },
+  {
+    "id": "rav4_2021",
+    "busqueda": "Toyota RAV4 2021",
+    "titulo": "2021 Toyota RAV4 XLE AWD, front right, 05-24-2026.jpg",
+    "autor": "MercurySable99",
+    "fuente": "https://commons.wikimedia.org/wiki/File:2021_Toyota_RAV4_XLE_AWD,_front_right,_05-24-2026.jpg",
+    "licencia": "https://creativecommons.org/licenses/by-sa/4.0",
+    "archivo": "imagenes/rav4_2021.jpg",
+    "nota": "Fotografía referencial; redimensionada y convertida a JPEG.",
+    "licencia_nombre": "CC BY-SA 4.0"
+  },
+  {
+    "id": "s1000rr",
+    "busqueda": "BMW S1000RR 2021",
+    "archivo": "imagenes/s1000rr.png",
+    "tipo": "Imagen generada con IA",
+    "nota": "Ilustración referencial generada; no representa una unidad real."
+  }
+]
