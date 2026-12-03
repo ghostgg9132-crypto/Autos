@@ -1,7 +1,7 @@
 {
   "name": "flota-control",
-  "version": "1.0.7",
-  "description": "Portal para administración de vehículos y control de flota",
+  "version": "2.0.0",
+  "description": "Control de Flota, catálogo chileno de arriendo y venta de vehículos",
   "main": "server.js",
   "private": true,
   "scripts": {
@@ -9,6 +9,9 @@
     "admin:crear": "node src/bootstrap-admin.js",
     "correo:verificar": "node -e \"require('./src/mail').verify().then(()=>console.log('SMTP conectado')).catch(e=>{console.error(e.code || e.message);process.exitCode=1})\"",
     "respaldo": "node src/backup.js",
+    "demo:cargar": "node src/market-seed.js",
+    "test": "node --test tests/seguridad.test.js tests/mercado.test.js tests/empresas.test.js",
+    "test:mercado": "node --test tests/mercado.test.js",
     "test:seguridad": "node --test tests/seguridad.test.js"
   },
   "engines": {

@@ -33,7 +33,7 @@
 
 .account-image {
   border-radius: calc(var(--surface-radius) - 1px) 0 0 calc(var(--surface-radius) - 1px);
-  background: var(--mark-bg) url('/flota.jpg') 54% center / cover;
+  background: var(--mark-bg) url('/mercado/hero.jpg') 65% center / cover;
 }
 
 .account-card {

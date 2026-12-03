@@ -2,7 +2,7 @@
 const crypto = require('node:crypto');
 const { production } = require('./config');
 
-const ROLES = { admin: 'Administrador', editor: 'Operador', lector: 'Consulta' };
+const ROLES = { admin: 'Administrador', editor: 'Vendedor', lector: 'Cliente' };
 // Qué puede hacer cada rol
 const PERMISOS = {
   admin: ['ver', 'editar', 'eliminar', 'admin'],

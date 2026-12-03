@@ -108,7 +108,18 @@ if (statusBox) {
       } finally { button.disabled = false; }
     });
   }
-  submit(login, 'login', 'entrar', (data) => data, () => location.replace('/app#/panel'), 'No se pudo iniciar sesión');
+  const returnParams = new URLSearchParams(location.search);
+  function afterLogin() {
+    const order = returnParams.get('pedido');
+    const vehicle = returnParams.get('vehiculo');
+    if (/^CF-[a-f0-9]{24}$/.test(order || '')) return location.replace('/mi-cuenta?pedido=' + order);
+    if (/^[1-9]\d{0,14}$/.test(vehicle || '')) {
+      const type = returnParams.get('tipo');
+      return location.replace('/?vehiculo=' + vehicle + (['arriendo','venta'].includes(type) ? '&tipo=' + type : ''));
+    }
+    location.replace('/mi-cuenta');
+  }
+  submit(login, 'login', 'entrar', (data) => data, afterLogin, 'No se pudo iniciar sesión');
   submit(recover, 'cuenta/recuperar', 'recuperar', (data) => data, (response) => showMessage('Revise su correo', response.mensaje, 'info', true), 'No se pudo solicitar la recuperación');
   submit(register, 'cuenta/registro', 'registro', (data) => data, (response) => showMessage('Revise su correo', response.mensaje, 'info', true), 'No se pudo iniciar el registro');
   submit(confirm, 'cuenta/confirmar', (data) => confirmActions[data.tipo], (data) => {

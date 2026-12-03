@@ -9,3 +9,8 @@ respaldos/
 *.db-wal
 *.db-shm
 *.db.enc
+
+# Datos privados de referencia y versiones locales
+datos-de-referencia/
+historico/
+herramientas/

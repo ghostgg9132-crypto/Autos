@@ -7,7 +7,7 @@
 3. En el dominio real por HTTPS, pruebe el inicio de sesión, el enrolamiento, la definición de contraseña y la aprobación. Con SMTP habilitado, compruebe además el correo de registro y recuperación. Si cambia el dominio, actualice el widget y `APP_URL`.
 4. Si el servidor no puede llegar al servicio Siteverify o el navegador bloquea el widget, la acción falla con un mensaje en español. Compruebe la conectividad y que `challenges.cloudflare.com` esté permitido antes de volver a intentarlo.
 
-El formulario muestra el widget oficial de Cloudflare durante la verificación. El servidor valida el token, la acción y el nombre de host y guarda temporalmente el hash del token para impedir que se reutilice. Los enlaces de alta privada vencen en 24 horas, se usan una sola vez y solo se almacena su hash. Todas las cuentas nuevas de Operador y Consulta necesitan aprobación, incluso si un administrador generó el enlace. Los administradores se crean por consola.
+El formulario muestra el widget oficial de Cloudflare durante la verificación. El servidor valida el token, la acción y el nombre de host y guarda temporalmente el hash del token para impedir que se reutilice. Los enlaces de alta privada vencen en 24 horas, se usan una sola vez y solo se almacena su hash. Todas las cuentas nuevas de Vendedor y Cliente necesitan aprobación. Los administradores se crean por consola.
 
 [Configuración de widgets](https://developers.cloudflare.com/turnstile/get-started/client-side-rendering/widget-configurations/) · [Validación en el servidor](https://developers.cloudflare.com/turnstile/get-started/server-side-validation/) · [Pruebas con claves oficiales](https://developers.cloudflare.com/turnstile/troubleshooting/testing/)
 

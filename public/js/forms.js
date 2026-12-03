@@ -332,7 +332,7 @@ function aprobarRegistroForm(usuario, alGuardar) {
     <h2>Aprobar acceso</h2>
     <p class="lead"><strong>${esc(usuario.nombre)}</strong> ${usuario.email_verificado ? 'verificó su correo.' : 'ya eligió su contraseña.'} Confirme el rol para habilitar su acceso.</p>
     <form class="form">
-      ${campo('Rol', '<select name="rol" required><option value="">Seleccione un rol</option>' + opt([['lector', 'Consulta'], ['editor', 'Operador']], usuario.alta_manual ? usuario.rol : '') + '</select>', '', 'full')}
+      ${campo('Rol', '<select name="rol" required><option value="">Seleccione un rol</option>' + opt([['lector', 'Cliente'], ['editor', 'Vendedor']], usuario.alta_manual ? usuario.rol : '') + '</select>', '', 'full')}
       <div class="full"><div class="form-error" role="alert"></div><div class="form-actions"><button type="button" data-close>Cancelar</button><button type="submit" class="btn-primary">Aprobar acceso</button></div></div>
     </form>`, (d) => bindForm(d, async (body) => {
       const result = await api('/usuarios/' + usuario.id + '/aprobar', { method: 'POST', body });
@@ -346,7 +346,7 @@ function aprobarRegistroForm(usuario, alGuardar) {
 
 function usuarioForm(u = null, alGuardar) {
   const usaCorreo = ME.correo_habilitado;
-  const roles = u?.rol === 'admin' ? [['admin', 'Administrador']] : [['editor', 'Operador'], ['lector', 'Consulta']];
+  const roles = u?.rol === 'admin' ? [['admin', 'Administrador']] : [['editor', 'Vendedor'], ['lector', 'Cliente']];
   const correoBloqueado = u && (u.id === ME.id || (!usaCorreo && u.email_verificado && !u.alta_manual));
   openModal(`
     <h2>${u ? 'Editar usuario ' + esc(u.usuario) : usaCorreo ? 'Invitar usuario' : 'Enrolar usuario'}</h2>

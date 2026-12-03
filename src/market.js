@@ -1,0 +1,450 @@
+const { randomBytes } = require('node:crypto');
+const auth = require('./auth');
+const payments = require('./market-payments');
+const { validEmail } = require('./config');
+const companies = require('./companies');
+
+const categories = ['Citycar','Hatchback','Sedán','SUV','Crossover','Station wagon','Coupé','Convertible','Deportivo','Lujo',
+  'Camioneta','Todoterreno 4x4','Van de pasajeros','Minibús','Bus','Furgón de carga','Camión ligero','Camión pesado',
+  'Motorhome','Vehículo accesible','Moto','Scooter','Bicicleta','Bicicleta eléctrica','Otro'];
+const comunas = ['Santiago','Pudahuel','Providencia','Las Condes','Ñuñoa','Maipú','La Florida','Vitacura','Lo Barnechea','Renca',
+  'Valparaíso','Viña del Mar','La Serena','Coquimbo','Iquique','Antofagasta','Calama','Copiapó','Rancagua','Talca','Chillán',
+  'Concepción','Talcahuano','Temuco','Valdivia','Osorno','Puerto Montt','Puerto Varas','Coyhaique','Punta Arenas','Arica'];
+const photos = ['compacto','suv','camioneta','van','electrico','moto'];
+const states = ['reservada','pago_pendiente','pagada','vencida','cancelada','revision','reembolsada','rechazada'];
+const ONE_DAY = 86_400_000;
+const hold = 30 * 60_000;
+const clock = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Santiago', year: 'numeric', month: '2-digit', day: '2-digit' });
+const today = () => clock.format(new Date());
+const fail = (status, message) => Object.assign(new Error(message), { status });
+const searchable = value => value.normalize('NFD').replace(/\p{Mark}/gu,'').toLocaleLowerCase('es-CL');
+
+function init(db) {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS publicaciones (
+      id INTEGER PRIMARY KEY, vendedor_id INTEGER NOT NULL REFERENCES usuarios(id),
+      patente TEXT NOT NULL DEFAULT '', marca TEXT NOT NULL, modelo TEXT NOT NULL, anio INTEGER NOT NULL,
+      categoria TEXT NOT NULL, comuna TEXT NOT NULL, transmision TEXT NOT NULL, combustible TEXT NOT NULL,
+      asientos INTEGER NOT NULL, descripcion TEXT NOT NULL, foto_ejemplo TEXT NOT NULL,
+      renta INTEGER NOT NULL CHECK(renta IN (0,1)), venta INTEGER NOT NULL CHECK(venta IN (0,1)),
+      tarifa INTEGER NOT NULL, precio INTEGER NOT NULL, garantia INTEGER NOT NULL, kilometros INTEGER NOT NULL,
+      publicado INTEGER NOT NULL CHECK(publicado IN (0,1)), creado INTEGER NOT NULL, actualizado INTEGER NOT NULL
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS ix_publicaciones_patente ON publicaciones(patente) WHERE patente <> '';
+    CREATE INDEX IF NOT EXISTS ix_publicaciones_vendedor ON publicaciones(vendedor_id);
+    CREATE INDEX IF NOT EXISTS ix_publicaciones_catalogo ON publicaciones(publicado,comuna,categoria);
+    CREATE TABLE IF NOT EXISTS pedidos_mercado (
+      id TEXT PRIMARY KEY, publicacion_id INTEGER NOT NULL REFERENCES publicaciones(id),
+      vendedor_id INTEGER NOT NULL REFERENCES usuarios(id), comprador_id INTEGER NOT NULL REFERENCES usuarios(id),
+      tipo TEXT NOT NULL CHECK(tipo IN ('arriendo','venta')), vehiculo TEXT NOT NULL, comuna TEXT NOT NULL,
+      desde TEXT, hasta TEXT, dias INTEGER NOT NULL, unitario INTEGER NOT NULL, total INTEGER NOT NULL,
+      garantia INTEGER NOT NULL, estado TEXT NOT NULL CHECK(estado IN (${states.map(state => "'" + state + "'").join(',')})),
+      proveedor TEXT, checkout_url TEXT, checkout_token TEXT, checkout_inicio INTEGER,
+      referencia TEXT, folio TEXT UNIQUE, creado INTEGER NOT NULL, vence INTEGER NOT NULL, pagado INTEGER,
+      entrega TEXT NOT NULL DEFAULT 'pendiente',
+      UNIQUE (proveedor, referencia)
+    );
+    CREATE INDEX IF NOT EXISTS ix_pedidos_disponibilidad ON pedidos_mercado(publicacion_id,tipo,estado,desde,hasta);
+    CREATE INDEX IF NOT EXISTS ix_pedidos_comprador ON pedidos_mercado(comprador_id,creado);
+    CREATE INDEX IF NOT EXISTS ix_pedidos_vendedor ON pedidos_mercado(vendedor_id,creado);
+    CREATE TABLE IF NOT EXISTS eventos_pago_mercado (
+      proveedor TEXT NOT NULL, referencia TEXT NOT NULL, estado TEXT NOT NULL,
+      pedido_id TEXT NOT NULL REFERENCES pedidos_mercado(id), fecha INTEGER NOT NULL,
+      PRIMARY KEY (proveedor,referencia,estado)
+    );
+    CREATE TABLE IF NOT EXISTS fotos_mercado (
+      publicacion_id INTEGER PRIMARY KEY REFERENCES publicaciones(id), foto BLOB NOT NULL, actualizado INTEGER NOT NULL
+    );
+  `);
+  companies.init(db);
+  if (!db.prepare('PRAGMA table_info(pedidos_mercado)').all().some(column => column.name === 'entrega')) {
+    db.exec("ALTER TABLE pedidos_mercado ADD COLUMN entrega TEXT NOT NULL DEFAULT 'pendiente'");
+  }
+}
+
+function atomic(db, action) {
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    const result = action();
+    db.exec('COMMIT');
+    return result;
+  } catch (error) {
+    db.exec('ROLLBACK');
+    throw error;
+  }
+}
+
+function text(value, label, max, min = 1) {
+  const clean = typeof value === 'string' ? value.trim() : '';
+  if (clean.length < min || clean.length > max || /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(clean)) {
+    throw fail(400, `Revise ${label}. Debe tener entre ${min} y ${max} caracteres.`);
+  }
+  return clean;
+}
+function number(value, label, min, max) {
+  const number = typeof value === 'number' ? value : typeof value === 'string' && /^\d+$/.test(value) ? Number(value) : NaN;
+  if (!Number.isSafeInteger(number) || number < min || number > max) throw fail(400, `Revise ${label}. Ingrese un entero entre ${min} y ${max}.`);
+  return number;
+}
+function option(value, choices, label) {
+  if (!choices.includes(value)) throw fail(400, 'Seleccione ' + label + ' de la lista.');
+  return value;
+}
+function flag(value) { return Number([true, 1, '1', 'true', 'on'].includes(value)); }
+function picture(category, fuel) {
+  if (['Moto','Scooter','Bicicleta','Bicicleta eléctrica'].includes(category)) return 'moto';
+  if (fuel === 'Eléctrico') return 'electrico';
+  if (['SUV','Crossover','Todoterreno 4x4'].includes(category)) return 'suv';
+  if (['Camioneta','Camión ligero','Camión pesado'].includes(category)) return 'camioneta';
+  if (['Van de pasajeros','Minibús','Bus','Furgón de carga','Motorhome','Vehículo accesible'].includes(category)) return 'van';
+  return 'compacto';
+}
+
+const listingSelect = `SELECT p.*, u.nombre AS vendedor, e.razon_social AS empresa_nombre,
+    (u.activo=1 AND u.rol IN ('admin','editor') AND u.registro_pendiente=0 AND (u.email_verificado=1 OR u.alta_manual=1) AND (p.empresa_id IS NULL OR e.activo=1)) AS vendedor_activo,
+    f.actualizado AS foto_actualizada,
+    EXISTS(SELECT 1 FROM pedidos_mercado o WHERE o.publicacion_id=p.id AND o.tipo='venta' AND o.folio IS NOT NULL) AS retirado
+    FROM publicaciones p JOIN usuarios u ON u.id=p.vendedor_id LEFT JOIN empresas_mercado e ON e.id=p.empresa_id LEFT JOIN fotos_mercado f ON f.publicacion_id=p.id`;
+function dbListing(db, id) {
+  return db.prepare(listingSelect + ' WHERE p.id=?').get(id);
+}
+function viewListing(row, owner = false) {
+  const { patente, vendedor_activo, foto_actualizada, ...publicFields } = row;
+  const foto = foto_actualizada ? '/fotos-renta/' + row.id + '?v=' + foto_actualizada : '/mercado/' + row.foto_ejemplo + '.jpg';
+  return { ...publicFields, foto, foto_referencial: !foto_actualizada || row.descripcion.startsWith('PRUEBA:'), ...(owner ? { patente } : {}) };
+}
+function ensureSeller(user) {
+  if (!['admin','editor'].includes(user.rol)) throw fail(403, 'Esta función está reservada para Vendedor y Administrador.');
+}
+function ownerOf(db, user, id) {
+  ensureSeller(user);
+  const listing = dbListing(db, id);
+  if (!listing || (user.rol !== 'admin' && listing.vendedor_id !== user.id)) throw fail(404, 'La publicación no está disponible en su cuenta.');
+  return listing;
+}
+function saveListing(db, user, b, id) {
+  ensureSeller(user);
+  const previous = id ? ownerOf(db, user, id) : null;
+  if (previous?.retirado) throw fail(409, 'Este vehículo ya fue vendido y se conserva en el historial.');
+  const marca = text(b.marca, 'la marca', 40);
+  const modelo = text(b.modelo, 'el modelo', 60);
+  const patente = text(b.patente ?? previous?.patente ?? '', 'la patente', 10, 0).replace(/[ -]/g, '').toUpperCase();
+  if (patente && !/^[A-Z0-9]{3,8}$/.test(patente)) throw fail(400, 'Ingrese una patente válida, sin puntos ni caracteres especiales.');
+  const categoria = option(b.categoria, categories, 'una categoría');
+  const comuna = text(b.comuna, 'la comuna o ciudad de entrega', 65, 2);
+  const transmision = option(b.transmision, ['Manual','Automática','Semiautomática','No aplica'], 'una transmisión');
+  const combustible = option(b.combustible, ['Bencina','Gasolina','Diésel','Híbrido','Eléctrico','Gas','No aplica'], 'el tipo de energía');
+  const renta = flag(b.renta), venta = flag(b.venta);
+  if (!renta && !venta) throw fail(400, 'Elija si ofrecerá el vehículo para arriendo, venta o ambos.');
+  const tarifa = renta ? number(b.tarifa, 'la tarifa diaria', 500, 3_000_000) : 0;
+  const precio = venta ? number(b.precio, 'el precio de venta', 1000, 500_000_000) : 0;
+  const garantia = renta ? number(b.garantia ?? 0, 'la garantía', 0, 5_000_000) : 0;
+  const kilometros = renta ? number(b.kilometros ?? 0, 'el kilometraje por día', 0, 3000) : 0;
+  const foto = b.foto_ejemplo ? option(b.foto_ejemplo, photos, 'una fotografía referencial') : picture(categoria, combustible);
+  const vendedor = previous?.vendedor_id ?? (user.rol === 'admin' && b.vendedor_id ? number(b.vendedor_id, 'el vendedor', 1, 1_000_000_000) : user.id);
+  const rawEmpresa = b.empresa_id ?? previous?.empresa_id ?? null;
+  const empresa = rawEmpresa ? number(rawEmpresa, 'la empresa', 1, 1_000_000_000) : null;
+  if (empresa && !db.prepare('SELECT 1 FROM empresas_mercado WHERE id=? AND vendedor_id=? AND activo=1').get(empresa, vendedor)) {
+    throw fail(403, 'La empresa no está activa o no pertenece al vendedor seleccionado. Pida al administrador que revise la asignación.');
+  }
+  if (!empresa && db.prepare('SELECT 1 FROM empresas_mercado LIMIT 1').get()) {
+    throw fail(400, 'Seleccione una empresa asignada al vendedor. Si no aparece ninguna, pida al administrador que la registre y asigne.');
+  }
+  const values = [empresa, patente, marca, modelo, number(b.anio, 'el año', 1900, new Date().getFullYear() + 2),
+    categoria, comuna, transmision, combustible, number(b.asientos ?? 1, 'los asientos', 1, 90),
+    text(b.descripcion ?? '', 'la descripción', 1600, 0), foto, renta, venta, tarifa, precio, garantia, kilometros, flag(b.publicado)];
+  return atomic(db, () => {
+    if (!db.prepare("SELECT id FROM usuarios WHERE id=? AND activo=1 AND rol IN ('admin','editor') AND registro_pendiente=0 AND (email_verificado=1 OR alta_manual=1)").get(vendedor)) {
+      throw fail(400, 'Seleccione un vendedor activo.');
+    }
+    if (patente && db.prepare('SELECT 1 FROM publicaciones WHERE patente=? AND id<>?').get(patente, id ?? 0)) {
+      throw fail(409, 'Ya hay una publicación para esa patente.');
+    }
+    const now = Date.now();
+    if (id) {
+      db.prepare(`UPDATE publicaciones SET empresa_id=?,patente=?,marca=?,modelo=?,anio=?,categoria=?,comuna=?,transmision=?,combustible=?,
+        asientos=?,descripcion=?,foto_ejemplo=?,renta=?,venta=?,tarifa=?,precio=?,garantia=?,kilometros=?,publicado=?,actualizado=? WHERE id=?`)
+        .run(...values, now, id);
+    } else {
+      id = Number(db.prepare(`INSERT INTO publicaciones(vendedor_id,empresa_id,patente,marca,modelo,anio,categoria,comuna,transmision,combustible,
+        asientos,descripcion,foto_ejemplo,renta,venta,tarifa,precio,garantia,kilometros,publicado,creado,actualizado)
+        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(vendedor, ...values, now, now).lastInsertRowid);
+    }
+    auth.log(db, user, previous ? 'Editó publicación comercial' : 'Creó publicación comercial', String(id));
+    return viewListing(dbListing(db, id), true);
+  });
+}
+
+function dates(from, to) {
+  const parse = value => {
+    if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return NaN;
+    const ms = Date.parse(value + 'T00:00:00Z');
+    return Number.isFinite(ms) && new Date(ms).toISOString().slice(0,10) === value ? ms : NaN;
+  };
+  const days = (parse(to) - parse(from)) / ONE_DAY;
+  if (!Number.isInteger(days) || days < 1 || days > 90 || from < today() ||
+      parse(from) - parse(today()) > 365 * ONE_DAY) {
+    throw fail(400, 'Seleccione fechas vigentes de retiro y devolución. El arriendo debe durar entre 1 y 90 días.');
+  }
+  return { from, to, days };
+}
+
+function busy(db, id, type, from, to, ignore = '') {
+  return !!db.prepare(`SELECT 1 FROM pedidos_mercado
+    WHERE publicacion_id=? AND id<>?
+    AND (estado='pagada' OR (estado IN ('reservada','pago_pendiente','rechazada') AND vence>?))
+    AND (tipo='venta' OR (?='venta' AND hasta>?) OR (desde<? AND hasta>?))
+    LIMIT 1`).get(id, ignore, Date.now(), type, today(), to ?? '', from ?? '');
+}
+
+function catalog(db, query) {
+  if (query.tipo) option(query.tipo, ['arriendo','venta'], 'una operación');
+  const period = query.desde || query.hasta ? dates(query.desde, query.hasta) : null;
+  const search = searchable(text(query.q ?? '', 'la búsqueda', 80, 0));
+  const published = db.prepare(`SELECT * FROM (${listingSelect}) AS p
+    WHERE p.publicado=1 AND p.vendedor_activo=1 AND p.retirado=0 ORDER BY p.id DESC LIMIT 300`).all();
+  const visible = published.filter(row => {
+    if (query.categoria && row.categoria !== query.categoria) return false;
+    if (query.empresa && String(row.empresa_id || '') !== String(query.empresa)) return false;
+    if (query.comuna && row.comuna !== query.comuna) return false;
+    if (search && !searchable([row.marca,row.modelo,row.comuna,row.categoria].join(' ')).includes(search)) return false;
+    if (query.tipo === 'venta') return row.venta && !busy(db, row.id, 'venta');
+    if (query.tipo === 'arriendo' && !row.renta) return false;
+    return !period || (row.renta && !busy(db, row.id, 'arriendo', period.from, period.to));
+  });
+  return { vehiculos: visible.map(row => viewListing(row)), categorias: categories,
+    comunas: [...new Set([...comunas, ...published.map(row => row.comuna)])].sort((a,b) => a.localeCompare(b,'es')),
+    empresas: [...new Map(published.filter(row=>row.empresa_id && row.empresa_nombre).map(row=>[row.empresa_id,{id:row.empresa_id,nombre:row.empresa_nombre}])).values()],
+    proveedores: payments.available().map(id => ({ id, nombre: payments.gateways[id] })), modo: payments.mode, hoy: today() };
+}
+
+function publicListing(db, id) {
+  const row = dbListing(db, id);
+  if (!row?.publicado || !row.vendedor_activo || row.retirado) throw fail(404, 'La publicación ya no está disponible.');
+  return viewListing(row);
+}
+
+function reserve(db, user, body) {
+  if (user.rol !== 'lector') throw fail(403, 'Ingrese con una cuenta de Cliente para comprar o arrendar.');
+  if (payments.available().length === 0) throw fail(503, 'Los pagos están en preparación. Por ahora puede consultar el catálogo.');
+  const listingId = number(body.publicacion_id, 'el vehículo', 1, Number.MAX_SAFE_INTEGER);
+  const type = option(body.tipo, ['arriendo','venta'], 'la operación');
+  const period = type === 'arriendo' ? dates(body.desde, body.hasta) : { from:null, to:null, days:1 };
+  const { from, to, days } = period;
+  const id = 'CF-' + randomBytes(12).toString('hex');
+  return atomic(db, () => {
+    const listing = publicListing(db, listingId);
+    if ((type === 'arriendo' && !listing.renta) || (type === 'venta' && !listing.venta)) throw fail(409, 'El vehículo no ofrece esa modalidad.');
+    const now = Date.now();
+    const existing = db.prepare(`SELECT id FROM pedidos_mercado WHERE comprador_id=? AND publicacion_id=? AND tipo=?
+      AND desde IS ? AND hasta IS ? AND vence>? AND estado IN ('reservada','pago_pendiente','rechazada')`).get(user.id, listingId, type, from, to, now);
+    if (existing) return getOrder(db, user, existing.id);
+    if (busy(db, listingId, type, from, to)) throw fail(409, 'El vehículo ya está reservado en las fechas indicadas o se está procesando su venta.');
+    const open = db.prepare("SELECT COUNT(*) AS count FROM pedidos_mercado WHERE comprador_id=? AND vence>? AND estado IN ('reservada','pago_pendiente','rechazada')").get(user.id, now).count;
+    if (open >= 4) throw fail(429, 'Ya tiene cuatro pedidos pendientes. Complete o cancele uno para continuar.');
+    const unit = type === 'arriendo' ? listing.tarifa : listing.precio;
+    db.prepare(`INSERT INTO pedidos_mercado(id,publicacion_id,vendedor_id,comprador_id,tipo,vehiculo,comuna,desde,hasta,dias,unitario,total,garantia,estado,creado,vence)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,'reservada',?,?)`).run(id, listing.id, listing.vendedor_id, user.id, type,
+      listing.marca + ' ' + listing.modelo, listing.comuna, from, to, days, unit, unit * days, type === 'arriendo' ? listing.garantia : 0, now, now + hold);
+    return getOrder(db, user, id);
+  });
+}
+
+const orderSelect = `SELECT o.*, buyer.nombre AS comprador,seller.nombre AS vendedor FROM pedidos_mercado o
+  JOIN usuarios buyer ON buyer.id=o.comprador_id JOIN usuarios seller ON seller.id=o.vendedor_id`;
+const pending = ['reservada','pago_pendiente','rechazada'];
+function rawOrder(db, id) { return db.prepare(orderSelect + ' WHERE o.id=?').get(id); }
+function scopedOrder(db, user, id, buyerOnly = false) {
+  const order = rawOrder(db, id);
+  const allowed = order && (buyerOnly ? order.comprador_id === user.id : user.rol === 'admin' ||
+    (user.rol === 'editor' && order.vendedor_id === user.id) || order.comprador_id === user.id);
+  if (!allowed) throw fail(404, 'El pedido no está disponible en su cuenta.');
+  return order;
+}
+function orderView(order, user) {
+  const { checkout_url, checkout_token, checkout_inicio, comprador_id, vendedor_id, ...data } = order;
+  const open = pending.includes(data.estado) && data.vence > Date.now();
+  if (!open && pending.includes(data.estado)) data.estado = 'vencida';
+  const canManage = data.estado === 'pagada' && (user.rol === 'admin' || (user.rol === 'editor' && vendedor_id === user.id));
+  return { ...data, puede_pagar: comprador_id === user.id && open && payments.available().length > 0,
+    puede_cancelar: comprador_id === user.id && open,
+    puede_entregar: canManage && data.entrega === 'pendiente',
+    puede_devolver: canManage && data.tipo === 'arriendo' && data.entrega === 'entregado' };
+}
+function getOrder(db, user, id) { return orderView(scopedOrder(db, user, id), user); }
+function allOrders(db, user) {
+  const scope = user.rol === 'admin' ? '' : user.rol === 'editor' ? ' WHERE o.vendedor_id=?' : ' WHERE o.comprador_id=?';
+  return db.prepare(orderSelect + scope + ' ORDER BY o.creado DESC LIMIT 150').all(...(scope ? [user.id] : []))
+    .map(order => orderView(order, user));
+}
+
+function writeOutcome(db, provider, payment) {
+  if (!/^CF-[a-f0-9]{24}$/.test(payment.ref) || !/^[A-Za-z0-9_-]{1,80}$/.test(payment.id)) return false;
+  if ((payments.mode === 'live' && payment.live !== true) || (payments.mode === 'sandbox' && payment.live !== false)) return false;
+  const order = rawOrder(db, payment.ref);
+  if (!order || order.proveedor !== provider) return false;
+  if (!['approved','rejected','cancelled','refunded','charged_back'].includes(payment.state)) return true;
+  return atomic(db, () => {
+    const current = rawOrder(db, order.id);
+    const event = db.prepare('INSERT OR IGNORE INTO eventos_pago_mercado VALUES (?,?,?,?,?)')
+      .run(provider, payment.id, payment.state, current.id, Date.now());
+    if (!event.changes) return true;
+    if (['refunded','charged_back'].includes(payment.state)) {
+      if (current.referencia === payment.id && ['pagada','revision'].includes(current.estado)) {
+        db.prepare("UPDATE pedidos_mercado SET estado='reembolsada' WHERE id=?").run(current.id);
+      }
+      return true;
+    }
+    if (payment.state !== 'approved') {
+      if (pending.includes(current.estado)) db.prepare("UPDATE pedidos_mercado SET estado='rechazada' WHERE id=?").run(current.id);
+      return true;
+    }
+    const valid = payment.amount === current.total && payment.currency === 'CLP' &&
+      (payment.confirmedAmount == null || payment.confirmedAmount === current.total) &&
+      (payment.confirmedCurrency == null || payment.confirmedCurrency === 'CLP');
+    const duplicate = db.prepare('SELECT id FROM pedidos_mercado WHERE proveedor=? AND referencia=? AND id<>?').get(provider,payment.id,current.id);
+    if (duplicate) return true;
+    if (current.estado === 'pagada' && current.referencia === payment.id) return true;
+    if (current.referencia && current.referencia !== payment.id) {
+      auth.log(db, null, 'Pago adicional por revisar', current.id);
+      return true;
+    }
+    const confirm = valid && pending.includes(current.estado) && current.vence > Date.now() &&
+      !busy(db,current.publicacion_id,current.tipo,current.desde,current.hasta,current.id);
+    const now = Date.now();
+    db.prepare('UPDATE pedidos_mercado SET estado=?,referencia=?,folio=?,pagado=? WHERE id=?')
+      .run(confirm ? 'pagada' : 'revision', payment.id, confirm ? 'R-' + current.id.slice(3).toUpperCase() : null, valid ? now : null, current.id);
+    auth.log(db, null, confirm ? 'Pago comercial confirmado' : 'Pago comercial por revisar', current.id);
+    return true;
+  });
+}
+
+async function startPayment(db, user, id, body) {
+  const provider = option(body.proveedor, payments.available(), 'una forma de pago habilitada');
+  let email = '';
+  if (provider === 'flow' && payments.mode !== 'demo') {
+    email = text(body.email || (user.email_verificado ? user.email : ''), 'el correo para el pago', 254).toLowerCase();
+    if (!validEmail(email)) throw fail(400, 'Flow necesita un correo válido para continuar.');
+  }
+  const order = atomic(db, () => {
+    const order = scopedOrder(db, user, id, true);
+    if (!pending.includes(order.estado) || order.vence <= Date.now()) throw fail(409, 'Este pedido ya no admite un pago. Revise su estado.');
+    if (order.proveedor && order.proveedor !== provider) throw fail(409, 'Este pedido ya tiene una pasarela elegida. Si necesita cambiarla, cancele y vuelva a reservar.');
+    if (order.checkout_url) return order;
+    const now = Date.now();
+    if (order.checkout_inicio && payments.mode !== 'demo') {
+      throw fail(409, 'El pago se está procesando. Revise el estado del pedido o contacte al administrador antes de volver a pagar.');
+    }
+    db.prepare("UPDATE pedidos_mercado SET proveedor=?,checkout_inicio=?,estado='pago_pendiente' WHERE id=?").run(provider, now, id);
+    return rawOrder(db, id);
+  });
+  if (payments.mode === 'demo') return { simulado:true, pedido:orderView(order,user) };
+  if (order.checkout_url) return { url:order.checkout_url };
+  const checkout = await payments.start(order, provider, email || (user.email_verificado ? user.email : ''));
+  if (!db.prepare(`UPDATE pedidos_mercado SET checkout_url=?, checkout_token=? WHERE id=? AND checkout_inicio=?
+    AND estado='pago_pendiente' AND vence>?`).run(checkout.url, checkout.token, id, order.checkout_inicio, Date.now()).changes) {
+    throw fail(409, 'El pedido cambió mientras se abría el pago. Revise Mis pedidos.');
+  }
+  return { url:checkout.url };
+}
+
+function simulate(db, user, id, body) {
+  if (payments.mode !== 'demo') throw fail(404, 'La simulación solo está disponible en el entorno local de prueba.');
+  const order = scopedOrder(db, user, id, true);
+  const state = option(body.resultado, ['approved','rejected'], 'un resultado de prueba');
+  if (order.estado === 'pagada') return getOrder(db,user,id);
+  if (!order.proveedor || !pending.includes(order.estado) || order.vence <= Date.now()) {
+    throw fail(409, 'Inicie el pago del pedido antes de continuar.');
+  }
+  writeOutcome(db, order.proveedor, { ref:id, id:'DEMO-' + id, amount:order.total, currency:'CLP', state, live:false });
+  return getOrder(db,user,id);
+}
+
+function cancel(db, user, id) {
+  const order = scopedOrder(db,user,id,true);
+  if (!pending.includes(order.estado) || order.vence <= Date.now()) throw fail(409, 'Solo puede cancelar pedidos pendientes y vigentes.');
+  db.prepare("UPDATE pedidos_mercado SET estado='cancelada' WHERE id=?").run(id);
+  return getOrder(db,user,id);
+}
+
+async function refreshPayment(db, user, id, body) {
+  const order = scopedOrder(db,user,id);
+  if (['demo','disabled'].includes(payments.mode) || !order.proveedor || !payments.available().includes(order.proveedor)) return orderView(order,user);
+  const verified = order.proveedor === 'flow' && order.checkout_token ? await payments.flowStatus(order.checkout_token)
+    : order.proveedor === 'mercadopago' && (body.payment_id || order.referencia)
+      ? await payments.mpStatus(body.payment_id || order.referencia) : null;
+  if (verified && verified.ref === id) writeOutcome(db,order.proveedor,verified);
+  return getOrder(db,user,id);
+}
+
+function receipt(db, user, id) {
+  const order = scopedOrder(db,user,id);
+  if (order.estado !== 'pagada' || !order.folio) throw fail(409, 'El comprobante estará disponible cuando la pasarela confirme el pago.');
+  return orderView(order,user);
+}
+
+function handoff(db,user,id,body) {
+  ensureSeller(user);
+  return atomic(db,() => {
+    const order = scopedOrder(db,user,id);
+    const view = orderView(order,user);
+    const action = option(body.accion,['entregar','devolver'],'una acción');
+    if ((action === 'entregar' && !view.puede_entregar) || (action === 'devolver' && !view.puede_devolver)) {
+      throw fail(409,'El pedido no está listo para registrar ese movimiento.');
+    }
+    const state = action === 'entregar' ? 'entregado' : 'devuelto';
+    db.prepare('UPDATE pedidos_mercado SET entrega=? WHERE id=?').run(state,id);
+    auth.log(db,user,action === 'entregar' ? 'Registró entrega del vehículo' : 'Registró devolución del vehículo',id);
+    return getOrder(db,user,id);
+  });
+}
+
+function jpegFits(bytes) {
+  if (bytes.length < 20 || bytes.readUInt16BE(0) !== 0xffd8 || bytes.readUInt16BE(bytes.length - 2) !== 0xffd9) return false;
+  let offset = 2;
+  while (offset < bytes.length - 4 && bytes[offset++] === 0xff) {
+    while (bytes[offset] === 0xff) offset++;
+    const marker = bytes[offset++];
+    if (marker === 0xda || marker === 0xd9 || offset + 2 > bytes.length) return false;
+    const length = bytes.readUInt16BE(offset);
+    if (length < 2 || offset + length > bytes.length) return false;
+    if ([0xc0,0xc1,0xc2].includes(marker)) {
+      if (length < 8) return false;
+      const height = bytes.readUInt16BE(offset + 3), width = bytes.readUInt16BE(offset + 5);
+      return width > 0 && height > 0 && width <= 3000 && height <= 3000;
+    }
+    offset += length;
+  }
+  return false;
+}
+function savePhoto(db,user,id,bytes) {
+  const listing = ownerOf(db,user,id);
+  if (listing.retirado) throw fail(409, 'La publicación ya fue vendida.');
+  if (!jpegFits(bytes)) throw fail(400,'Suba una fotografía JPEG de hasta 3000 × 3000 píxeles.');
+  db.prepare(`INSERT INTO fotos_mercado VALUES (?,?,?) ON CONFLICT(publicacion_id)
+    DO UPDATE SET foto=excluded.foto, actualizado=excluded.actualizado`).run(id,bytes,Date.now());
+  return viewListing(dbListing(db,id),true);
+}
+
+function photo(db, user, id) {
+  const row = dbListing(db,id);
+  if (!row || ((!row.publicado || !row.vendedor_activo || row.retirado) && user?.id !== row.vendedor_id && user?.rol !== 'admin')) {
+    throw fail(404,'Foto no disponible.');
+  }
+  const data = db.prepare('SELECT foto FROM fotos_mercado WHERE publicacion_id=?').get(id);
+  if (!data?.foto) throw fail(404,'Foto no disponible.');
+  return data.foto;
+}
+
+function ownListings(db,user) {
+  ensureSeller(user);
+  return db.prepare(listingSelect + (user.rol === 'admin' ? '' : ' WHERE p.vendedor_id=?') + ' ORDER BY p.id DESC LIMIT 300')
+    .all(...(user.rol === 'admin' ? [] : [user.id])).map(row=>viewListing(row,true));
+}
+function sellers(db,user) {
+  if (user.rol !== 'admin') throw fail(403,'Solo el administrador puede gestionar vendedores.');
+  return db.prepare("SELECT id,nombre FROM usuarios WHERE rol IN ('admin','editor') AND activo=1 AND registro_pendiente=0 ORDER BY nombre").all();
+}
+
+module.exports = { init, categories, comunas, catalog, publicListing, saveListing, reserve, allOrders, getOrder,
+  startPayment, simulate, cancel, refreshPayment, receipt, handoff, writeOutcome, savePhoto, photo, ownListings, sellers };

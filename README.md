@@ -1,6 +1,6 @@
 # Control de Flota
 
-Portal en español para administrar vehículos, conductores, odómetros, gastos, mantenciones, vencimientos e incidentes. El primer inicio crea el esquema SQLite vacío.
+Catálogo chileno de arriendo y venta de vehículos con tres perfiles, reservas por fechas, pago por pasarela y comprobantes. Incluye el inventario interno de flota para el administrador. El primer inicio crea un esquema SQLite vacío. Consulte la [guía de la demo y las pasarelas](RENTACAR.md) para cargar vehículos ficticios y probar en localhost.
 
 ## Abrir en Visual Studio Code
 
@@ -8,11 +8,11 @@ Descomprima el ZIP, abra esta carpeta en VS Code e instale Node.js 24 LTS. En su
 
 Copie `.env.example` como `.env`, complete `ADMIN_NAME` y ejecute `npm run admin:crear`. Abra el enlace privado mostrado en la consola y elija su contraseña. El comando solo se ejecuta desde la consola. Puede repetirse para generar otro enlace antes de que el administrador defina su contraseña. Para una cuenta de administrador que ya tiene acceso, use `npm run admin:crear -- --restablecer`.
 
-Con `EMAIL_ENABLED=0`, el administrador elige **Usuarios → Enrolar usuario** y entrega el enlace junto con el nombre de usuario por un canal privado. La persona elige su contraseña. Luego el administrador confirma el rol Operador o Consulta en **Usuarios → Solicitudes pendientes de aprobación**. Para recuperar el acceso, el usuario solicita un enlace al administrador. Desde una sesión abierta puede cambiar la contraseña usando la clave actual.
+Con `EMAIL_ENABLED=0`, el administrador elige **Usuarios → Enrolar usuario** y entrega el enlace junto con el nombre de usuario por un canal privado. La persona elige su contraseña. Luego el administrador confirma el rol Vendedor o Cliente en **Usuarios → Solicitudes pendientes de aprobación**. Para recuperar el acceso, el usuario solicita un enlace al administrador.
 
 Con `EMAIL_ENABLED=1`, el portal acepta solicitudes públicas e invitaciones por correo. La persona verifica el correo y elige una contraseña antes de que el administrador apruebe la cuenta. Las cuentas con correo verificado pueden recuperar y confirmar cambios de clave por correo. El capturador SMTP local requiere `NODE_ENV=development`, `SMTP_HOST=127.0.0.1` y `SMTP_LOCAL_CAPTURE=1`.
 
-Operador puede registrar y actualizar información. Consulta puede ver la flota y descargar reportes. El servidor comprueba los permisos de cada acción.
+Vendedor publica vehículos y ve sus propios pedidos. Cliente puede arrendar, comprar y descargar sus comprobantes. El servidor comprueba los permisos de cada acción. Ejecute `npm test` para probar los flujos.
 
 ## Estructura
 

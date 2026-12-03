@@ -34,7 +34,7 @@ jobs:
       - name: Sintaxis de JavaScript
         run: find . -name '*.js' -not -path './node_modules/*' -print0 | xargs -0 -n1 node --check
       - name: Pruebas de seguridad y flujos
-        run: npm run test:seguridad
+        run: npm test
       - name: Validar compose.yaml
         run: touch .env && APP_DOMAIN=ejemplo.cl docker compose config --quiet
 

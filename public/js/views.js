@@ -683,8 +683,8 @@ async function viewUsuarios() {
     ${pageHead('Usuarios', 'Gestione el enrolamiento y apruebe las cuentas antes de habilitar su acceso.', '<button class="btn-primary" id="bNuevoU">＋ ' + (porCorreo ? 'Invitar usuario' : 'Enrolar usuario') + '</button>')}
     <div class="grid cols-3 mb">
       <div class="card"><h3>${rolBadge('admin')}</h3><p class="small" style="margin:0">Todo: registrar, editar y eliminar; gestionar usuarios; ver la actividad.</p></div>
-      <div class="card"><h3>${rolBadge('editor')}</h3><p class="small" style="margin:0">Registra y edita vehículos, conductores, gastos, km e incidentes; importa planillas. <b>No puede eliminar.</b></p></div>
-      <div class="card"><h3>${rolBadge('lector')}</h3><p class="small" style="margin:0">Solo mira y descarga reportes. Ideal para gerencia.</p></div>
+      <div class="card"><h3>${rolBadge('editor')}</h3><p class="small" style="margin:0">Publica vehículos para arriendo o venta y gestiona los pedidos de sus vehículos.</p></div>
+      <div class="card"><h3>${rolBadge('lector')}</h3><p class="small" style="margin:0">Arrienda o compra vehículos y revisa sus propios pagos y comprobantes.</p></div>
     </div>
     ${pendientes.length ? `<section class="card mb">
       <div class="card-head"><h2>Solicitudes pendientes de aprobación</h2><span class="muted">${plural(pendientes.length, 'pendiente')}</span></div>
@@ -787,7 +787,7 @@ function viewAyuda() {
       <details><summary>¿Qué es el costo por km?</summary><p>Todo lo gastado en un vehículo en 12 meses dividido por los km que recorrió. Permite comparar vehículos distintos: si uno cuesta mucho más por km que otros del mismo tipo, conviene revisarlo o reemplazarlo.</p></details>
       <details><summary>¿Cómo se calcula el rendimiento (km/l)?</summary><p>Con el método “tanque a tanque”: km recorridos entre la primera y la última carga de los últimos 90 días dividido por los litros cargados. Para que funcione, al registrar combustible anote los <b>litros</b> y el <b>km del odómetro</b>.</p></details>
       <details><summary>Un vehículo se vendió, ¿lo elimino?</summary><p>Mejor cambie su estado a <b>Inactivo</b>: deja de generar alertas y conserva su historial de gastos para los reportes.</p></details>
-      <details><summary>¿Qué puede hacer cada tipo de usuario?</summary><ul><li><b>Administrador:</b> todo, incluido eliminar y gestionar usuarios.</li><li><b>Operador:</b> registra y edita, pero no elimina.</li><li><b>Consulta:</b> solo mira y descarga reportes.</li></ul></details>
+      <details><summary>¿Qué puede hacer cada tipo de usuario?</summary><ul><li><b>Administrador:</b> gestiona cuentas, catálogo, operaciones e inventario interno.</li><li><b>Vendedor:</b> publica vehículos y gestiona las entregas y devoluciones de sus pedidos.</li><li><b>Cliente:</b> arrienda, compra y revisa sus comprobantes.</li></ul></details>
       <details><summary>Atajos de teclado</summary><p>Presione <span class="kbd">/</span> para buscar una patente desde cualquier pantalla. En la carga rápida de km, <span class="kbd">Enter</span> pasa al siguiente vehículo.</p></details>
     </div>
     <p class="muted small mt">¿Ocultó alguna ayuda y quiere volver a verla? <a href="#" id="bReayuda">Mostrar todas las ayudas de nuevo</a></p>`;

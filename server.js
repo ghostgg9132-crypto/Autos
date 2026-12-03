@@ -6,11 +6,14 @@ const { production, origin: configOrigin, contact, port: PORT, validEmail } = re
 const accounts = require('./src/accounts');
 const mail = require('./src/mail');
 const turnstile = require('./src/turnstile');
+const companies = require('./src/companies');
 const { isIP } = require('node:net');
 const crypto = require('node:crypto');
 const { numero, rut } = require('./public/js/validacion');
 const { open, CATEGORIAS, TIPOS, COMBUSTIBLES, ESTADOS, PROPIEDAD, TIPOS_INCIDENTE, LICENCIAS, DOCUMENTOS } = require('./src/db');
 const auth = require('./src/auth');
+const market = require('./src/market');
+const marketPayments = require('./src/market-payments');
 
 const PUBLIC_DIR = path.join(__dirname, 'public');
 const db = open();
@@ -18,6 +21,7 @@ auth.initAuth(db);
 
 accounts.init(db);
 turnstile.init(db);
+market.init(db);
 const dummyPassword = auth.hashPassword(crypto.randomBytes(32).toString('hex'));
 function clientIp(req) {
   const forwarded = typeof req.headers['x-forwarded-for'] === 'string' ? req.headers['x-forwarded-for'].split(',').at(-1).trim() : '';
@@ -833,7 +837,7 @@ function generarEnlaceUsuario(id, actor) {
   }
 }
 async function aprobarRegistro(id, rol, actor) {
-  if (!['editor', 'lector'].includes(rol)) throw httpError(400, 'Seleccione Operador o Consulta.');
+  if (!['editor', 'lector'].includes(rol)) throw httpError(400, 'Seleccione Vendedor o Cliente.');
   db.exec('BEGIN IMMEDIATE');
   let account;
   try {
@@ -859,6 +863,9 @@ function eliminarUsuario(id, user) {
   const u = db.prepare('SELECT * FROM usuarios WHERE id = ?').get(id);
   if (!u) throw httpError(404, 'Usuario no encontrado');
   if (u.rol === 'admin' && u.activo && u.password_hash && (u.email_verificado || u.alta_manual) && adminsActivos(id) === 0) throw httpError(400, 'Debe quedar al menos un administrador activo');
+  if (db.prepare('SELECT 1 FROM publicaciones WHERE vendedor_id=? UNION ALL SELECT 1 FROM pedidos_mercado WHERE comprador_id=? LIMIT 1').get(id,id)) {
+    throw httpError(409,'La cuenta tiene publicaciones o pedidos. Desactívela para conservar su historial.');
+  }
   db.prepare('DELETE FROM usuarios WHERE id = ?').run(id);
   auth.log(db, user, 'Eliminó usuario', u.usuario);
   return { ok: true };
@@ -887,6 +894,95 @@ async function json(req) {
     if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error();
     return value;
   } catch { throw httpError(400, 'JSON inválido'); }
+}
+
+async function marketUpload(req) {
+  if (req.headers['content-type'] !== 'image/jpeg') throw httpError(415,'Seleccione una foto JPEG.');
+  const max = 1_000_000;
+  const declared = Number(req.headers['content-length']);
+  if (declared > max) throw httpError(413,'La foto puede pesar hasta 1 MB.');
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of req) {
+    size += chunk.length;
+    if (size <= max) chunks.push(chunk);
+  }
+  if (size > max) throw httpError(413,'La foto puede pesar hasta 1 MB.');
+  return Buffer.concat(chunks,size);
+}
+
+async function marketWebhook(req,res,url) {
+  if (!['/pagos/mercadopago','/pagos/flow','/pagos/flow/retorno'].includes(url.pathname)) return false;
+  if (req.method !== 'POST') throw httpError(405,'La notificación debe recibirse por POST.');
+  const provider = url.pathname.includes('/mercadopago') ? 'mercadopago' : 'flow';
+  if (!marketPayments.available().includes(provider) || !['sandbox','live'].includes(marketPayments.mode)) throw httpError(404,'Pasarela sin configurar.');
+  limitar(req,'webhook-'+provider,180,1);
+  let payment;
+  if (provider === 'mercadopago') {
+    const id = marketPayments.mpSignature(req,url);
+    if (!id) throw httpError(401,'Firma de notificación inválida.');
+    const body = await json(req);
+    if (body.type && body.type !== 'payment') { res.writeHead(204).end(); return true; }
+    payment = await marketPayments.mpStatus(id);
+  } else {
+    if (!/^application\/x-www-form-urlencoded(?:\s*;|$)/i.test(req.headers['content-type'] || '')) throw httpError(415,'Formato de Flow inválido.');
+    const token = new URLSearchParams(await readBody(req,4096)).get('token');
+    payment = await marketPayments.flowStatus(token);
+  }
+  const accepted = market.writeOutcome(db,provider,payment);
+  if (url.pathname.endsWith('/retorno')) {
+    res.writeHead(303,{ Location:'/mi-cuenta' + (accepted ? '?pedido=' + encodeURIComponent(payment.ref) : '') }).end();
+  } else res.writeHead(204).end();
+  return true;
+}
+
+async function marketApi(req,res,url,user) {
+  const route = url.pathname.slice('/api/mercado'.length);
+  const method = req.method;
+  const send = data => {
+    res.writeHead(200,{ 'Content-Type':'application/json; charset=utf-8' }).end(JSON.stringify(data));
+  };
+  const listing = route.match(/^\/vehiculos\/([1-9]\d{0,14})(\/foto)?$/);
+  if (method === 'GET' && route === '/catalogo') return send(market.catalog(db,Object.fromEntries(url.searchParams)));
+  if (method === 'GET' && listing && !listing[2]) return send(market.publicListing(db,Number(listing[1])));
+  if (!user) throw httpError(401,'Inicie sesión para usar esta función.','SESION_VENCIDA');
+  if (method === 'GET' && route === '/mis-publicaciones') return send(market.ownListings(db,user));
+  if (method === 'GET' && route === '/empresas') return send(companies.list(db,user));
+  if (method === 'POST' && route === '/empresas') { limitar(req,'empresas-mercado',30,10,user.id); const saved=companies.save(db,user,await json(req)); auth.log(db,user,'Creó empresa',saved.razon_social); return send(saved); }
+  const company = route.match(/^\/empresas\/([1-9]\d{0,14})$/);
+  if (method === 'PUT' && company) { limitar(req,'empresas-mercado',30,10,user.id); const saved=companies.save(db,user,await json(req),Number(company[1])); auth.log(db,user,'Actualizó empresa',saved.razon_social); return send(saved); }
+  if (method === 'GET' && route === '/vendedores') return send(market.sellers(db,user));
+  if (method === 'POST' && route === '/vehiculos') {
+    limitar(req,'publicaciones-mercado',40,10,user.id);
+    return send(market.saveListing(db,user,await json(req)));
+  }
+  if (method === 'PUT' && listing) {
+    limitar(req,'edicion-mercado',45,10,user.id);
+    if (listing[2] && !['admin','editor'].includes(user.rol)) throw httpError(403,'Solo el vendedor puede añadir una foto.');
+    return send(listing[2] ? market.savePhoto(db,user,Number(listing[1]),await marketUpload(req))
+      : market.saveListing(db,user,await json(req),Number(listing[1])));
+  }
+  if (method === 'GET' && route === '/pedidos') return send(market.allOrders(db,user));
+  if (method === 'POST' && route === '/pedidos') {
+    limitar(req,'reservas-mercado',24,10,user.id);
+    return send(market.reserve(db,user,await json(req)));
+  }
+  const order = route.match(/^\/pedidos\/(CF-[a-f0-9]{24})(?:\/(comprobante|pago|simular|cancelar|actualizar|entrega))?$/);
+  if (order && method === 'GET') {
+    if (order[2] === 'comprobante') return send(market.receipt(db,user,order[1]));
+    if (!order[2]) return send(market.getOrder(db,user,order[1]));
+  }
+  if (order && method === 'POST') {
+    limitar(req,'movimientos-mercado',40,10,user.id);
+    const [id,action] = order.slice(1);
+    const data = await json(req);
+    if (action === 'pago') return send(await market.startPayment(db,user,id,data));
+    if (action === 'simular') return send(market.simulate(db,user,id,data));
+    if (action === 'cancelar') return send(market.cancel(db,user,id));
+    if (action === 'actualizar') return send(await market.refreshPayment(db,user,id,data));
+    if (action === 'entrega') return send(market.handoff(db,user,id,data));
+  }
+  throw httpError(404,'Ruta de catálogo no encontrada.');
 }
 
 const patenteDe = (id) => db.prepare('SELECT patente FROM vehiculos WHERE id = ?').get(id)?.patente || `#${id}`;
@@ -1106,8 +1202,9 @@ const csvRoutes = {
   '/exportar/plantilla.csv': () => toCSV([], COLS_VEH_CSV),
 };
 
-const pages = new Map([['/', '/portada.html'], ['/acceso', '/acceso.html'], ['/app', '/index.html']]);
-const publicAssets = new Set(['/tema.css', '/js/tema.js', '/portal.css', '/acceso.css', '/avisos.css', '/js/avisos.js', '/contrasena.css', '/js/contrasena.js', '/flota.jpg', '/js/publico.js', '/js/humano.js']);
+const pages = new Map([['/', '/mercado.html'], ['/mi-cuenta', '/mercado.html'], ['/acceso', '/acceso.html'], ['/app', '/index.html']]);
+const publicAssets = new Set(['/tema.css', '/js/tema.js', '/portal.css', '/acceso.css', '/avisos.css', '/js/avisos.js', '/contrasena.css', '/js/contrasena.js', '/flota.jpg', '/js/publico.js', '/js/humano.js',
+  '/mercado.css', '/js/mercado.js', ...['hero','compacto','suv','camioneta','van','electrico','moto'].map(name=>'/mercado/'+name+'.jpg')]);
 const privateAssets = new Set(['/styles.css', '/charts.js', '/js/validacion.js',
   '/js/core.js', '/js/forms.js', '/js/views.js', '/js/main.js']);
 const challengeOrigin = 'https://challenges.cloudflare.com';
@@ -1134,16 +1231,21 @@ const server = http.createServer({ maxHeaderSize: 8192 }, async (req, res) => {
     const url = new URL(req.url, 'http://localhost');
     headersFor(res, url.pathname);
     const q = Object.fromEntries(url.searchParams);
+    if (url.pathname.startsWith('/pagos/') && await marketWebhook(req,res,url)) return;
     if (url.pathname.startsWith('/api/')) {
       if (!origenValido(req)) throw httpError(403, 'Envíe el formulario desde la dirección oficial del portal. Vuelva a abrir la portada y pruebe otra vez.', 'ORIGEN_NO_PERMITIDO');
       if (await rutasPublicas(req, res, url)) return;
       const user = auth.usuarioDeSesion(db, req);
+      if (url.pathname.startsWith('/api/mercado/')) return await marketApi(req,res,url,user);
       if (!user) throw httpError(401, 'Su sesión terminó. Inicie sesión nuevamente para continuar.', 'SESION_VENCIDA');
+      if (user.rol !== 'admin' && url.pathname !== '/api/me/password') {
+        throw httpError(403,'El inventario interno está reservado al administrador. Use su cuenta para gestionar el catálogo y los pedidos.','SIN_PERMISO');
+      }
       for (const [method, re, fn, perm] of routes) {
         const m = url.pathname.match(re);
         if (m && method === req.method) {
           if (perm !== 'propio' && !auth.puede(user, perm)) {
-            const detalle = { editar: 'Solo Administrador y Operador pueden registrar o modificar datos.',
+            const detalle = { editar: 'Solo el administrador puede modificar este inventario.',
               eliminar: 'Solo un Administrador puede eliminar registros.', admin: 'Solo un Administrador puede gestionar usuarios y aprobar solicitudes.' }[perm];
             throw httpError(403, 'Su rol es ' + auth.ROLES[user.rol] + '. ' + (detalle || 'No tiene acceso a este recurso.'), 'SIN_PERMISO');
           }
@@ -1157,14 +1259,21 @@ const server = http.createServer({ maxHeaderSize: 8192 }, async (req, res) => {
     if (Object.hasOwn(csvRoutes, url.pathname)) {
       const user = auth.usuarioDeSesion(db, req);
       if (!user) { res.writeHead(302, { Location: '/acceso' }); return res.end(); }
+      if (user.rol !== 'admin') throw httpError(403,'Solo el administrador puede exportar el inventario interno.','SIN_PERMISO');
       if (req.method !== 'GET' && req.method !== 'HEAD') throw httpError(405, 'Método no permitido');
-      if (url.pathname === '/exportar/plantilla.csv' && !auth.puede(user, 'editar')) throw httpError(403, 'Solo Administrador y Operador pueden descargar la plantilla para importar vehículos.', 'SIN_PERMISO');
       const csv = csvRoutes[url.pathname](q);
       res.writeHead(200, { 'Cache-Control': 'no-store', 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': `attachment; filename="${path.basename(url.pathname)}"` });
       return res.end(csv);
     }
 
     if (req.method !== 'GET' && req.method !== 'HEAD') throw httpError(405, 'Método no permitido');
+    const photoRoute = url.pathname.match(/^\/fotos-renta\/([1-9]\d{0,14})$/);
+    if (photoRoute) {
+      const data = market.photo(db,auth.usuarioDeSesion(db,req),Number(photoRoute[1]));
+      const isPng = data.length >= 8 && Buffer.from(data.subarray(0, 8)).equals(Buffer.from([137,80,78,71,13,10,26,10]));
+      res.writeHead(200,{ 'Content-Type':isPng ? 'image/png' : 'image/jpeg','Content-Length':data.length });
+      return res.end(req.method === 'HEAD' ? undefined : data);
+    }
     if (url.pathname === '/salud') {
       db.prepare('SELECT 1').get();
       res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
@@ -1172,10 +1281,19 @@ const server = http.createServer({ maxHeaderSize: 8192 }, async (req, res) => {
     }
 
     const privateAsset = privateAssets.has(url.pathname);
-    if ((privateAsset || url.pathname === '/app') && !auth.usuarioDeSesion(db, req)) {
-      if (privateAsset) throw httpError(401, 'Sesión no iniciada');
-      res.writeHead(302, { Location: '/acceso' });
-      return res.end();
+    if (privateAsset || url.pathname === '/app' || url.pathname === '/mi-cuenta') {
+      const user = auth.usuarioDeSesion(db,req);
+      if (!user) {
+        if (privateAsset) throw httpError(401, 'Sesión no iniciada');
+        const order = url.searchParams.get('pedido');
+        res.writeHead(302,{ Location:'/acceso' + (order && /^CF-[a-f0-9]{24}$/.test(order) ? '?pedido=' + order : '') });
+        return res.end();
+      }
+      if ((privateAsset || url.pathname === '/app') && user.rol !== 'admin') {
+        if (privateAsset) throw httpError(403,'Archivo del inventario interno.');
+        res.writeHead(302,{ Location:'/mi-cuenta' });
+        return res.end();
+      }
     }
     if (!pages.has(url.pathname) && !privateAsset && !publicAssets.has(url.pathname)) throw httpError(404, 'Página o archivo no encontrado');
     const file = path.join(PUBLIC_DIR, pages.get(url.pathname) || url.pathname);

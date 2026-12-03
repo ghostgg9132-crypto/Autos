@@ -138,7 +138,7 @@ async function refreshBadge() {
 // ---------- sesión y permisos ----------
 let ME = null;
 const puede = (p) => !!ME && ME.permisos.includes(p);
-const ROL_NOMBRE = { admin: 'Administrador', editor: 'Operador', lector: 'Consulta' };
+const ROL_NOMBRE = { admin: 'Administrador', editor: 'Vendedor', lector: 'Cliente' };
 function aplicarUsuario() {
   for (const p of ['editar', 'eliminar', 'admin']) document.body.classList.toggle('no-' + p, !puede(p));
   $('#uNombre').textContent = ME.nombre;
