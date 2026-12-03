@@ -830,52 +830,8 @@ function initLandingMotion() {
   }
 }
 
-function initDemoAssistant() {
-  const launch = $('#assistantLaunch'), box = $('#assistantPanel'), close = $('#assistantClose');
-  const input = $('#assistantInput'), conversation = $('#assistantConversation');
-  const answers = {
-    arriendo: 'Para cotizar, entra a Arrendar, busca un vehículo y abre su ficha. Selecciona las fechas para revisar el monto y las condiciones.',
-    compra: 'En Comprar puedes explorar los vehículos publicados para venta. Abre una ficha para revisar sus características y precio.',
-    cuenta: 'Desde Mi cuenta puedes iniciar sesión o solicitar una cuenta. Los registros nuevos necesitan la aprobación del administrador.',
-    pago: 'En esta demostración los pagos son simulados y no se realizan cobros reales. Una operación real requerirá configurar y verificar la pasarela correspondiente.',
-    otra: 'Esta es una demostración con respuestas predefinidas. Prueba consultar por arriendo, compra, cuenta o pagos, o revisa las preguntas frecuentes.'
-  };
-  const append = (text, kind) => {
-    const message = document.createElement('p');
-    message.className = 'assistant-message ' + kind;
-    message.textContent = text;
-    conversation.append(message);
-    conversation.scrollTop = conversation.scrollHeight;
-  };
-  const respond = (question, topic) => {
-    append(question, 'assistant-user');
-    const normalized = searchKey(question);
-    const key = topic || (/arrien|rent|cotiz|reserva/.test(normalized) ? 'arriendo' : /compr|venta|vender/.test(normalized) ? 'compra' : /cuenta|registro|registr|clave|sesion/.test(normalized) ? 'cuenta' : /pag|precio|cobr|tarifa/.test(normalized) ? 'pago' : 'otra');
-    append(answers[key] || answers.otra, 'assistant-reply');
-  };
-  function setOpen(open) {
-    box.hidden = !open;
-    launch.setAttribute('aria-expanded', String(open));
-    if (open) input.focus(); else launch.focus();
-  }
-  launch.addEventListener('click', () => setOpen(box.hidden));
-  close.addEventListener('click', () => setOpen(false));
-  box.addEventListener('keydown', event => { if (event.key === 'Escape') setOpen(false); });
-  box.addEventListener('click', event => {
-    const button = event.target.closest('[data-assistant-topic]');
-    if (button) respond(button.textContent, button.dataset.assistantTopic);
-  });
-  $('#assistantForm').addEventListener('submit', event => {
-    event.preventDefault();
-    const question = input.value.trim();
-    if (!question) { input.focus(); return; }
-    respond(question); input.value = ''; input.focus();
-  });
-}
-
 async function init() {
   $('#copyrightYear').textContent = new Date().getFullYear();
-  initDemoAssistant();
   setMode(mode);
   if (!accountPage) {
     for (const selector of ['.market-hero', '#nosotros', '.company-values', '.service-overview', '.purpose-band', '#como-funciona', '#preguntas', '.closing-section']) {

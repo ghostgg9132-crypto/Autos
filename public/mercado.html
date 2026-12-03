@@ -8,7 +8,10 @@
   <script src="/js/tema.js"></script>
   <link rel="stylesheet" href="/tema.css">
   <link rel="stylesheet" href="/mercado.css?v=8">
-  <script src="/js/mercado.js?v=8" defer></script>
+  <script src="/js/mercado.js?v=9" defer></script>
+  <link rel="stylesheet" href="/asistente.css?v=2">
+  <script src="/js/asistente-guia.js?v=1" defer></script>
+  <script src="/js/asistente.js?v=1" defer></script>
 </head>
 <body>
   <a class="skip" href="#contenido">Saltar al contenido</a>
@@ -176,19 +179,6 @@
       <div class="footer-links"><a id="marketContact" hidden></a><a href="/?seccion=flota#catalogo">Ver catálogo</a></div>
     </div>
   </footer>
-
-  <aside class="demo-assistant" aria-label="Asistente de demostración">
-    <section class="assistant-panel" id="assistantPanel" aria-labelledby="assistantTitle" hidden>
-      <div class="assistant-head"><div><p class="assistant-eyebrow">CONTROL DE FLOTA</p><h2 id="assistantTitle">Asistente de ayuda</h2><p>Versión de muestra · Respuestas automáticas</p></div><button class="assistant-close" id="assistantClose" type="button" aria-label="Cerrar asistente">×</button></div>
-      <div class="assistant-body"><div class="assistant-conversation" id="assistantConversation" role="log" aria-live="polite" aria-label="Conversación"><p class="assistant-message assistant-reply">¡Hola! Soy un asistente de demostración. Puedo orientarte sobre arriendos, compras y cuentas. No atiendo solicitudes reales.</p></div>
-        <p class="assistant-prompt">Elige un tema o escribe una pregunta:</p>
-        <div class="assistant-topics" aria-label="Temas de ayuda"><button type="button" data-assistant-topic="arriendo">Arrendar</button><button type="button" data-assistant-topic="compra">Comprar</button><button type="button" data-assistant-topic="cuenta">Mi cuenta</button><button type="button" data-assistant-topic="pago">Pagos</button></div>
-      </div>
-      <form class="assistant-form" id="assistantForm"><label class="sr-only" for="assistantInput">Escribe una pregunta</label><input id="assistantInput" type="text" maxlength="240" placeholder="Escribe tu consulta" autocomplete="off" required><button type="submit" aria-label="Enviar pregunta">Enviar</button></form>
-      <p class="assistant-note">Demostración local · No compartas contraseñas ni datos personales.</p>
-    </section>
-    <button class="assistant-launch" id="assistantLaunch" type="button" aria-expanded="false" aria-controls="assistantPanel"><span class="assistant-icon" aria-hidden="true">✦</span><span>¿Necesitas ayuda?<small>Asistente de muestra</small></span></button>
-  </aside>
 
   <dialog class="market-dialog" id="marketDialog" aria-labelledby="dialogTitle">
     <div class="dialog-head"><h2 id="dialogTitle"></h2><button class="icon-button" id="dialogClose" type="button" aria-label="Cerrar">×</button></div>

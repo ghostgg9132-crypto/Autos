@@ -10,7 +10,7 @@
     "correo:verificar": "node -e \"require('./src/mail').verify().then(()=>console.log('SMTP conectado')).catch(e=>{console.error(e.code || e.message);process.exitCode=1})\"",
     "respaldo": "node src/backup.js",
     "demo:cargar": "node src/market-seed.js",
-    "test": "node --test tests/seguridad.test.js tests/mercado.test.js tests/empresas.test.js",
+    "test": "node --test tests/seguridad.test.js tests/mercado.test.js tests/empresas.test.js tests/asistente.test.js",
     "test:mercado": "node --test tests/mercado.test.js",
     "test:seguridad": "node --test tests/seguridad.test.js"
   },
