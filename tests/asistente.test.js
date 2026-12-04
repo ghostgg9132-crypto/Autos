@@ -12,7 +12,7 @@ const questions = [
   ['ola kmo puedo arrendarr un autito', 'rent', /retiro y devolución/],
   ['se me olvdo mi contrasena', 'recovery', /enlace de recuperación/],
   ['kro crearr una cuentaa', 'signup', /enlace de alta/],
-  ['me dise aprovacion pendinte', 'pending', /apruebe tu alta/],
+  ['me dise aprovacion pendinte', 'pending', /verificar el correo.+alta manual.+administrador/],
   ['onde recojo el auto', 'pickup', /comuna de entrega/],
   ['me cobraron dos veces q hago', 'payment', /antes de pagar otra vez/],
   ['donde ta mi comprovante', 'receipt', /figure Pagado/],
