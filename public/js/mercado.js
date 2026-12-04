@@ -224,14 +224,14 @@ function renderCatalog() {
         <h3>${esc(item.nombre_catalogo || vehicleName(item))}</h3><span class="card-location">${item.unidades_disponibles > 1 ? esc(item.unidades_disponibles) + ' unidades disponibles' : esc(item.anio)}</span>
         <ul class="card-specs" aria-label="Características">${specs(item)}</ul>
         <div class="card-price"><div><strong class="price-amount">${item.unidades_disponibles > 1 ? 'Desde ' : ''}${price(displayedPrice(item))}</strong>
-          <span class="price-note">${mode === 'arriendo' && item.tarifa_usd ? 'CLP · ' + esc(usd(item.tarifa_usd)) + ' · ' : ''}${mode === 'venta' ? 'total' : '/ día'}${mode === 'arriendo' && item.referencia_tarifa ? ' · Referencial' : ''}</span></div>
+          <span class="price-note">${mode === 'arriendo' && item.tarifa_usd ? 'CLP · ' + esc(usd(item.tarifa_usd)) + ' · ' : ''}${mode === 'venta' ? 'total' : '/ día'}</span></div>
           <button type="button" class="btn btn-outline btn-small" data-vehicle="${esc(item.id)}" aria-label="Ver ficha de ${esc(item.nombre_catalogo || vehicleName(item))}">Ver ficha</button></div>
       </div>
     </article>`).join('') : emptyCatalog;
   imgFallback($('#vehicleList'));
 }
 
-async function loadCatalog(scroll = false) {
+async function loadCatalog(scroll = false, requireSelection = false) {
   const current = ++requestNumber;
   const feedback = $('#searchMessage');
   const list = $('#vehicleList');
@@ -240,7 +240,8 @@ async function loadCatalog(scroll = false) {
     const comm = $('#searchCity').value.trim();
     const start = $('#searchStart').value;
     const end = $('#searchEnd').value;
-    if (mode === 'arriendo') dateValid(start, end, true);
+    if (mode === 'arriendo') dateValid(start, end, !requireSelection);
+    if (requireSelection && !comm) throw new Error('Selecciona la comuna de entrega para cotizar.');
     const params = new URLSearchParams({ tipo: mode });
     if (comm) {
       const location = comunasArriendo.find(value => searchKey(value) === searchKey(comm));
@@ -285,15 +286,12 @@ function bookingForm(item, kind) {
         ${select('Tipo de entrega','tipo_entrega',Object.entries(deliveryTypes),address.searchParams.get('tipo_entrega') || 'retiro_sucursal')}
       </div>
       <div class="quote-summary" id="localQuote" aria-live="polite"></div>
-      ${profile?.rol === 'lector' ? `<div class="editor-grid">
-        ${input('Nombre completo','nombre',profile.nombre,'autocomplete="name" minlength="2" maxlength="120" required')}
-        ${input('Teléfono','telefono','','type="tel" autocomplete="tel" minlength="8" maxlength="24" required')}
-        </div><p>Confirmación por correo a ${esc(profile.email || 'tu correo verificado')}.</p>` : ''}
+      ${input('Correo electrónico','email',profile?.rol === 'lector' ? profile.email : '', 'type="email" autocomplete="email" maxlength="254" required')}
+      <p class="form-note">Recibirás el precio oficial y el enlace para confirmar. Podrás completar tus datos cuando decidas continuar.</p>
+      <div data-quote-challenge></div>
       ${formMessage}
       <div class="dialog-actions">
-        ${!profile ? '<button class="btn btn-primary" type="submit">Iniciar sesión para solicitar</button>'
-          : profile.rol !== 'lector' ? '<p class="form-note">Las reservas y compras se realizan desde una cuenta de Cliente.</p>'
-          : '<button class="btn btn-primary" type="submit">Solicitar cotización</button>'}
+        <button class="btn btn-primary" type="submit">Enviar cotización a mi correo</button>
       </div>
     </form></section>`;
 }
@@ -331,8 +329,7 @@ function details(item, selected) {
     const total = modeTotal(item, rent, days);
     $('#localQuote').innerHTML = rent
       ? `<p>${price(item.tarifa)} CLP por día${item.tarifa_usd ? ' · ' + usd(item.tarifa_usd) : ''}${days ? ' · ' + days + (days === 1 ? ' día' : ' días') : ''}</p>
-         ${days ? `<p><strong>${price(total)} CLP</strong> ${item.referencia_tarifa ? 'estimados' : 'por el arriendo'}</p>` : '<p>Selecciona las fechas para calcular el total.</p>'}
-         ${item.referencia_tarifa ? '<p>Valores referenciales. Confirma la tarifa final y la disponibilidad antes de reservar.</p>' : ''}
+         ${days ? `<p><strong>${price(total)} CLP</strong> por el arriendo</p>` : '<p>Selecciona las fechas para calcular el total.</p>'}
          <p>Garantía por separado ${price(item.garantia)} CLP.</p>
          <p>${Number(item.kilometros) ? esc(item.kilometros) + ' km incluidos por día.' : 'Confirma el kilometraje con nuestro equipo.'}</p>`
       : `<strong>${price(total)} CLP</strong>`;
@@ -343,23 +340,35 @@ function details(item, selected) {
     const start = data.get('desde');
     const end = data.get('hasta');
     if (rent) dateValid(start, end);
-    const selection = { ...Object.fromEntries(data), vehiculo:item.id, tipo:kind };
-    if (!profile) {
-      const draft = borradorCotizacion.guardar(selection);
-      if (!draft) throw new Error('Revisa la comuna y las fechas antes de continuar.');
-      location.assign('/acceso?' + borradorCotizacion.parametros(draft, true));
-      return;
-    }
-    const receipt = await post('/solicitudes', { ...Object.fromEntries(data), tipo:kind, publicacion_id:item.id });
-    borradorCotizacion.quitar(selection);
-    if (address.searchParams.get('retomar') === '1' && address.searchParams.get('vehiculo') === String(item.id)) {
-      for (const key of ['vehiculo','retomar','expira','tipo_entrega']) address.searchParams.delete(key);
-      history.replaceState(null,'',address);
-    }
-    const notice = receipt.duplicada ? 'Ya recibimos esta solicitud.' :
-      receipt.correos_enviados ? 'Enviamos la confirmación a tu correo y avisamos a nuestro equipo.' : 'Guardamos la solicitud. Alguno de los avisos por correo quedó sin enviar.';
-    openModal('Solicitud recibida', `<p>${esc(notice)}</p><p>Folio <strong>${esc(receipt.id)}</strong>. Nuestro equipo te enviará el valor final por correo.</p>
-      <div class="dialog-actions"><a class="btn btn-outline" href="/mi-cuenta?tab=solicitudes&amp;cotizacion=${esc(receipt.id)}">Ver solicitud</a>${closeButton}</div>`);
+    const turnstileToken = await verificacionHumana.token('cotizacion_invitado',form,form.querySelector('[data-quote-challenge]'));
+    if (!form.isConnected || !dialog.open) return;
+    const result = await post('/cotizar-invitado',{...Object.fromEntries(data),tipo:kind,publicacion_id:item.id,turnstileToken});
+    const notice = result.correo_enviado ? 'Revisa tu correo. Te enviamos el precio oficial y el enlace para continuar.' :
+      'Guardamos la cotización. El correo quedó pendiente de envío y se reintentará automáticamente.';
+    openModal('Cotización solicitada', `<p>${esc(notice)}</p><p>Folio <strong>${esc(result.id)}</strong>.</p><div class="dialog-actions">${closeButton}</div>`);
+  });
+}
+
+async function showGuestQuote(token) {
+  const result = await post('/oferta-invitado',{token});
+  market.proveedores = result.proveedores;
+  market.modo = result.modo;
+  const offer = result.oferta;
+  openModal('Confirma tu cotización', `<h3>${esc(result.vehiculo)}</h3><p>Folio ${esc(result.folio)} · ${esc(offer.comuna)} · ${esc(deliveryTypes[offer.tipo_entrega])}</p>
+    ${offer.tipo==='arriendo' ? `<p>Retiro ${esc(date(offer.desde))} · Devolución ${esc(date(offer.hasta))}</p>` : ''}
+    <p class="quote-summary">Precio oficial <strong>${price(offer.total)} CLP</strong></p>
+    ${offer.garantia ? `<p>Garantía por separado ${price(offer.garantia)} CLP.</p>` : ''}
+    <p class="form-note">Cotización vigente hasta el ${timestamp(offer.vence)}. La disponibilidad se confirma al continuar.</p>
+    ${result.proveedores.length ? `<form id="guestConfirmation" class="editor-grid">
+      ${input('Nombre completo','nombre','','autocomplete="name" minlength="2" maxlength="120" required')}
+      ${input('Teléfono','telefono','','type="tel" autocomplete="tel" minlength="8" maxlength="24" required')}
+      ${formMessage}<div class="dialog-actions wide"><button class="btn btn-primary" type="submit">Continuar al pago</button></div>
+    </form>` : '<p class="form-message">Los pagos en línea aún no están habilitados.</p>'}`);
+  const form = $('#guestConfirmation');
+  if (form) wrapForm(form,async data => {
+    const order = await post('/confirmar-invitado',{...Object.fromEntries(data),token});
+    history.replaceState(null,'','/mi-cuenta?pedido='+encodeURIComponent(order.id));
+    showCheckout(order);
   });
 }
 
@@ -832,7 +841,6 @@ async function editListing(item = {}) {
         ${checkbox('Arriendo', 'renta', item.renta ?? true)} ${checkbox('Venta', 'venta', item.venta)} ${checkbox(profile.rol === 'admin' ? 'Aprobar y mostrar en el catálogo' : 'Enviar a revisión del administrador', 'publicado', item.revision_pendiente || item.publicado || !item.id)}</fieldset>
       <label data-rental-price>Tarifa por día (CLP)<input name="tarifa" value="${esc(item.tarifa || '')}" type="number" min="500" max="3000000" step="1"></label>
       <label>Tarifa referencial por día (USD, opcional)<input name="tarifa_usd" value="${esc(item.tarifa_usd || '')}" type="number" min="0" max="100000" step="1"></label>
-      <fieldset class="checkboxes wide"><legend>Confirmación del valor de arriendo</legend>${checkbox('Tarifa referencial. Solicitar cotización antes de reservar', 'referencia_tarifa', item.referencia_tarifa)}</fieldset>
       <label data-sale-price>Precio de venta (CLP)<input name="precio" value="${esc(item.precio || '')}" type="number" min="1000" max="500000000" step="1"></label>
       ${input('Garantía informativa (CLP)', 'garantia', item.garantia ?? 0, 'type="number" min="0" max="5000000" step="1"')}
       ${input('Km incluidos por día', 'kilometros', item.kilometros ?? 0, 'type="number" min="0" max="3000" step="1"')}
@@ -864,7 +872,7 @@ async function editListing(item = {}) {
     const file = data.archivo_foto;
     const photo = file?.size ? await photoPreview(file) : null;
     delete data.archivo_foto;
-    for (const flag of ['renta', 'venta', 'publicado', 'referencia_tarifa']) data[flag] = entries.has(flag);
+    for (const flag of ['renta', 'venta', 'publicado']) data[flag] = entries.has(flag);
     if (!data.venta && !data.renta) throw new Error('Selecciona Arriendo, Venta o ambas modalidades.');
     for (const field of ['tarifa', 'tarifa_usd', 'precio', 'garantia', 'kilometros', 'asientos', 'anio']) data[field] = Number(data[field] || 0);
     if (data.vendedor_id) data.vendedor_id = Number(data.vendedor_id);
@@ -932,7 +940,7 @@ dialog.addEventListener('click', event => {
   startedOnBackdrop = false;
 });
 window.addEventListener('afterprint', () => { $('#printReceipt').hidden = true; });
-$('#searchForm').addEventListener('submit', event => { event.preventDefault(); loadCatalog(true); });
+$('#searchForm').addEventListener('submit', event => { event.preventDefault(); loadCatalog(true,true); });
 $('#catalogCategory').addEventListener('change', () => loadCatalog());
 $('#catalogSort').addEventListener('change', renderCatalog);
 $('#searchStart').addEventListener('change', () => { dateLimits($('#searchForm'),true); renderDateSummary(); });
@@ -1078,6 +1086,12 @@ async function init() {
     }
   }
   if (profile) $('#accountLink').href = '/mi-cuenta';
+  const guestToken = /^#cotizacion=(SA-[a-f0-9]{24}\.[\w-]{43})$/.exec(location.hash)?.[1];
+  if (guestToken) {
+    try { await showGuestQuote(guestToken); }
+    catch (error) { openModal('No pudimos abrir la cotización',`<p>${esc(error.message)}</p><a class="btn btn-outline" href="/?seccion=flota#catalogo">Volver al catálogo</a>`); }
+    return;
+  }
   if (accountPage) await setupAccount();
   else {
     const listing = address.searchParams.get('vehiculo');

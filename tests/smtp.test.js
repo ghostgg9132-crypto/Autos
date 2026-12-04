@@ -138,6 +138,7 @@ test('Correo HTML, recuperación, bienvenida única y cotizaciones con pagos sim
        const common={marca:"Toyota",anio:2022,categoria:"Sedán",comuna:"Santiago",transmision:"Manual",combustible:"Bencina",publicado:true};
        market.saveListing(db,admin,{...common,vendedor_id:rentSeller,empresa_id:rentCompany.id,modelo:"Yaris",renta:true,referencia_tarifa:true,tarifa:35000});
        market.saveListing(db,admin,{...common,vendedor_id:saleSeller,empresa_id:saleCompany.id,modelo:"Corolla",venta:true,precio:10000000});
+       market.saveListing(db,admin,{...common,vendedor_id:saleSeller,empresa_id:saleCompany.id,modelo:"Camry",venta:true,precio:12000000});
        db.close();`,
       oldPassword], { cwd:root, env, encoding:'utf8', timeout:6000 });
     assert.equal(fleet.status, 0, fleet.stderr);
@@ -234,6 +235,53 @@ test('Correo HTML, recuperación, bienvenida única y cotizaciones con pagos sim
     await request('/api/login',200,{usuario:firstEmail,password:newPassword});
     await pause(120);
     assert.equal(messages.length,10);
+
+    const guestEmail = 'invitado@flota.example';
+    const guestRequest = {publicacion_id:rental.publicacion_id,tipo:'arriendo',comuna:'Providencia',
+      desde:day(8),hasta:day(10),tipo_entrega:'retiro_sucursal',email:guestEmail,total:1};
+    await request('/api/mercado/cotizar-invitado',400,{...guestRequest,comuna:'Arica'});
+    const guest = await (await request('/api/mercado/cotizar-invitado',200,guestRequest)).json();
+    assert.equal(guest.correo_enviado,true);
+    const guestEmailBody = await forMessage(messages,10);
+    assert.match(guestEmailBody,/^To: invitado@flota\.example$/m);
+    assert.match(guestEmailBody,/\$70\.000/);
+    const guestToken = guestEmailBody.match(/#cotizacion=(SA-[\da-f]{24}\.[\w-]{43})/)[1];
+    const repeated = await (await request('/api/mercado/cotizar-invitado',200,guestRequest)).json();
+    assert.equal(repeated.id,guest.id);
+    assert.equal(messages.length,11);
+    await request('/api/mercado/oferta-invitado',404,{token:guestToken+'x'});
+    const offer = await (await request('/api/mercado/oferta-invitado',200,{token:guestToken})).json();
+    assert.equal(offer.oferta.total,70000);
+    assert.ok(!JSON.stringify(offer).includes(guestEmail));
+    await request('/api/mercado/confirmar-invitado',400,{token:guestToken,nombre:'Invitado',telefono:'123'});
+    await request('/api/mercado/confirmar-invitado',403,{token:guestToken,nombre:'Invitado',telefono:'+56912345678'},newcomer);
+    const guestConfirmation = {token:guestToken,nombre:'Invitado',telefono:'+56912345678',total:2};
+    const guestOrderResponse = await request('/api/mercado/confirmar-invitado',200,guestConfirmation);
+    const guestSession = guestOrderResponse.headers.get('set-cookie').split(';')[0];
+    const guestOrder = await guestOrderResponse.json();
+    assert.equal(guestOrder.total,70000);
+    assert.equal(guestOrder.solicitud_id,guest.id);
+    await request('/api/mercado/confirmar-invitado',409,guestConfirmation);
+    const guestPath = '/api/mercado/pedidos/'+guestOrder.id;
+    await request(guestPath,404,undefined,newcomer);
+    await request(guestPath+'/pago',200,{proveedor:'flow'},guestSession);
+    await request(guestPath+'/simular',200,{resultado:'approved'},guestSession);
+    const guestReceipt = await (await request(guestPath+'/comprobante',200,undefined,guestSession)).json();
+    assert.equal(guestReceipt.total,70000);
+    assert.match(guestReceipt.folio,/^R-/);
+
+    const remaining = await (await request('/api/mercado/catalogo?tipo=venta',200)).json();
+    const vehicle = remaining.vehiculos[0];
+    await request('/api/mercado/cotizar-invitado',200,{...guestRequest,publicacion_id:vehicle.id,tipo:'venta'});
+    const saleEmailBody = await forMessage(messages,11);
+    const saleToken = saleEmailBody.match(/#cotizacion=(SA-[\da-f]{24}\.[\w-]{43})/)[1];
+    const guestSale = await (await request('/api/mercado/confirmar-invitado',200,{...guestConfirmation,token:saleToken},guestSession)).json();
+    const guestSalePath = '/api/mercado/pedidos/'+guestSale.id;
+    await request(guestSalePath+'/pago',200,{proveedor:'mercadopago'},guestSession);
+    await request(guestSalePath+'/simular',200,{resultado:'approved'},guestSession);
+    const guestSaleReceipt = await (await request(guestSalePath+'/comprobante',200,undefined,guestSession)).json();
+    assert.equal(guestSaleReceipt.total,vehicle.precio);
+    assert.equal(guestSaleReceipt.tipo,'venta');
   } finally {
     if (app && app.exitCode === null) {
       const closed = once(app, 'close');

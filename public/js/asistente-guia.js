@@ -159,7 +159,7 @@
         if (context.market?.modo !== 'live' || !providers.length) return say('Los cobros en línea aún no están habilitados. Puedes cotizar desde la ficha del vehículo. Si crees que ya hubo un cobro, revisa Mis pedidos y contacta al equipo antes de pagar otra vez.', 'Online payments are not currently available. Request a quote on the vehicle page. If you think you were charged, check My orders and contact the team before paying again.', 'Ver mi cuenta', 'My account', links.account);
         return say('Confirma primero la cotización vigente que te envió la empresa. Luego puedes pagar el pedido mediante ' + providers.join(' o ') + ' dentro del plazo indicado. Si ves un cobro y el pedido sigue pendiente o en revisión, contacta al equipo con el folio antes de pagar otra vez.', 'Accept the current quote sent by the rental company. Then pay through ' + providers.join(' or ') + ' before the order expires. If you were charged and the order is pending or under review, contact support with your order number before retrying.', 'Ver mis pedidos', 'My orders', links.orders);
       }
-      case 'price': return say('El catálogo muestra la tarifa por día en pesos chilenos y, cuando está informada, su referencia en dólares. Abre la ficha y elige las fechas para calcular el total. Si dice Referencial, pide una cotización antes de reservar.', 'The catalogue shows daily prices in Chilean pesos and a USD reference where available. Choose dates to estimate the total and request a quote when marked as indicative.', 'Ver tarifas', 'See prices', links.fleet);
+      case 'price': return say('El catálogo muestra el precio oficial en pesos chilenos. Elige las fechas en una ficha de arriendo para calcular el total y recibir la cotización por correo.', 'The catalogue shows the official prices in Chilean pesos. Choose dates on a rental listing to calculate the total and get the quote by email.', 'Ver tarifas', 'See prices', links.fleet);
       case 'receipt': return say('En Mi cuenta → Mis pedidos, abre el pedido. Cuando figure Pagado, podrás abrir su comprobante. Si necesitas factura o aclarar un cobro, consulta directamente al equipo.', 'Open your order in My account. The receipt is available once the status is Paid. Contact the team if you need an invoice.', 'Ver mis pedidos', 'My orders', links.orders);
       case 'deposit': return say('La ficha indica la garantía cuando está informada, por separado del arriendo. Confirma el monto, el medio y el plazo de devolución con nuestro equipo antes de reservar.', 'When a deposit is listed, it is shown separately from the rental. Confirm the amount, payment method and return timeline with our team.', 'Ver fichas', 'View vehicles', links.fleet);
       case 'cancel': return say('Abre el pedido en Mi cuenta y revisa si aparece Cancelar. Si ya está pagado o necesitas un reembolso, contacta al equipo para confirmar las condiciones de tu operación.', 'Open the order in My account and check if Cancel is available. For a paid order or a refund, contact the team to confirm the conditions.', 'Ver mis pedidos', 'My orders', links.orders);
@@ -170,11 +170,11 @@
       case 'orders': return say('Inicia sesión y abre Mi cuenta → Mis pedidos para ver el estado, las fechas y las acciones de cada operación.', 'Sign in and open My account → My orders to see the status, dates and available actions.', 'Ir a mis pedidos', 'My orders', links.orders);
       case 'booking':
       case 'quote':
-      case 'rent': return say('Entra a Arrendar, abre la ficha y selecciona las fechas de retiro y devolución. Inicia sesión y usa Solicitar cotización. Te llegará el valor final por correo para confirmar desde tu cuenta. Podrás elegir un medio de pago cuando estén habilitados.', 'Open Rentals and choose a vehicle, pickup and return dates. Sign in to request a quote. We will email the final price for you to confirm in your account. Payment options appear when enabled.', 'Arrendar un vehículo', 'Browse rentals', links.fleet);
+      case 'rent': return say('Entra a Arrendar, selecciona la comuna y las fechas de retiro y devolución. Ingresa tu correo en la ficha para recibir el precio oficial. Usa el enlace para completar tus datos y continuar al pago cuando esté habilitado.', 'Open Rentals. Choose an area, a vehicle, and pickup and return dates. Enter your email for the official quote. Use the link to provide your details and continue to payment when available.', 'Arrendar un vehículo', 'Browse rentals', links.fleet);
       case 'sale': return context.market?.hay_venta === false
         ? say('Por ahora no hay vehículos disponibles en venta. Puedes revisar los modelos en arriendo y solicitar una cotización.', 'There are currently no vehicles available for sale. Browse vehicles for rent and request a quote.', 'Ver vehículos en arriendo', 'Browse rentals', links.fleet)
         : say('Entra a Comprar para ver vehículos publicados en venta. Abre la ficha para consultar el precio, las condiciones y solicitar una cotización.', 'Open Buy to see vehicles listed for sale. Check a vehicle page for price, terms and quote requests.', 'Ver vehículos en venta', 'Browse cars for sale', links.sale);
-      case 'seller': return say('Rental MVV publica y gestiona directamente todos los vehículos del catálogo. Con una cuenta de cliente puedes cotizar un arriendo o una compra.', 'Rental MVV manages every vehicle in the catalogue directly. A customer account lets you request a rental or purchase quote.', 'Ver nuestra flota', 'Browse our fleet', links.fleet);
+      case 'seller': return say('Rental MVV publica y gestiona directamente todos los vehículos del catálogo. Puedes usar tu correo para cotizar un arriendo o una compra.', 'Rental MVV manages every vehicle in the catalogue directly. You can use your email to request a rental or purchase quote.', 'Ver nuestra flota', 'Browse our fleet', links.fleet);
       case 'catalog': return say('En la flota puedes buscar por modelo o comuna y filtrar por categoría y fechas. Selecciona una ficha para ver la foto, la tarifa y las condiciones.', 'Use the catalogue to search by model or delivery area and filter by category and dates. Open a vehicle to see its picture, price and details.', 'Explorar la flota', 'Browse vehicles', links.fleet);
       case 'help': return say('Usa el contacto que aparece al pie de la portada. Para un problema con un pedido, revisa primero su estado en Mi cuenta y comparte sus detalles solo con el equipo de atención.', 'Use the contact link at the bottom of the homepage. For an order issue, check its status first and share details only with support.', 'Contactar por correo', 'Email support', contact);
       case 'site': return say('Rental MVV ofrece arriendo y venta directa de vehículos de distintas categorías. Puedes explorar el catálogo y solicitar una cotización a nuestro equipo.', 'Rental MVV rents and sells vehicles in several categories directly. Browse our catalogue and request a quote from our team.', 'Conocer Rental MVV', 'About Rental MVV', links.about);
@@ -242,7 +242,8 @@
     if (!best && followUp && state.topic) best = state.topic;
     if (matches.length && ['', 'price', 'availability', 'booking', 'quote', 'rent', 'catalog', 'sale', 'site'].includes(best)) {
       const operation = best === 'sale' || (followUp && state.operation === 'sale' && !['booking','rent','quote'].includes(best)) ? 'sale' : 'rent';
-      return { ...answerVehicle(matches, operation, lang, days), state: { ...next, topic: best || 'catalog', operation } };
+      const vehicles = context.market?.cotizacion_directa ? matches.map(row=>({...row,referencia_tarifa:0})) : matches;
+      return { ...answerVehicle(vehicles, operation, lang, days), state: { ...next, topic: best || 'catalog', operation } };
     }
     const unmatchedModelYear = !matches.length && /\b(19|20)\d{2}\b/.test(joined) && vehicleMatches(question, cars, false).length > 0;
     if (!forced && (unmatchedModelYear || (!matches.length && unknownModel)) && ['availability','price','catalog'].includes(best)) {
@@ -251,7 +252,8 @@
     }
     const result = answerTopic(best, context, lang);
     if (matches.length && best === 'payment' && /\b(y|and)\b/.test(joined)) {
-      const vehicle = answerVehicle(matches, 'rent', lang, days);
+      const vehicles = context.market?.cotizacion_directa ? matches.map(row=>({...row,referencia_tarifa:0})) : matches;
+      const vehicle = answerVehicle(vehicles, 'rent', lang, days);
       result.text = vehicle.text + '\n\n' + result.text;
       result.links.unshift(...vehicle.links);
     }

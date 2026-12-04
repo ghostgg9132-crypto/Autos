@@ -1,4 +1,4 @@
-const { randomBytes } = require('node:crypto');
+const { randomBytes, createHmac, timingSafeEqual } = require('node:crypto');
 const auth = require('./auth');
 const payments = require('./market-payments');
 const { validEmail, contact } = require('./config');
@@ -94,7 +94,15 @@ function init(db) {
       resuelto INTEGER, responsable_id INTEGER REFERENCES usuarios(id), resolucion TEXT,
       UNIQUE(pedido_id,proveedor,transaccion,motivo)
     );
+    CREATE TABLE IF NOT EXISTS clave_cotizaciones_invitado (id INTEGER PRIMARY KEY CHECK(id=1), secreto BLOB NOT NULL);
+    CREATE TABLE IF NOT EXISTS cotizaciones_invitado (
+      folio TEXT PRIMARY KEY REFERENCES solicitudes_arriendo(id), version INTEGER NOT NULL, utilizada INTEGER
+    );
+    CREATE TABLE IF NOT EXISTS compradores_invitados (
+      correo TEXT PRIMARY KEY COLLATE NOCASE, usuario_id INTEGER NOT NULL UNIQUE REFERENCES usuarios(id)
+    );
   `);
+  db.prepare('INSERT OR IGNORE INTO clave_cotizaciones_invitado VALUES(1,?)').run(randomBytes(32));
   companies.init(db);
   const requestColumns = new Set(db.prepare('PRAGMA table_info(solicitudes_arriendo)').all().map(column => column.name));
   for (const [column, definition] of Object.entries({
@@ -300,6 +308,7 @@ function catalog(db, query) {
   });
   return { vehiculos: grouped, categorias: categories,
     comunas,
+    cotizacion_directa: true,
     hay_venta: published.some(row => row.venta && !busy(db,row.id,'venta')),
     empresas: [...new Map(published.filter(row=>row.empresa_id && row.empresa_nombre).map(row=>[row.empresa_id,{id:row.empresa_id,nombre:row.empresa_nombre}])).values()],
     proveedores: payments.available().map(id => ({ id, nombre: payments.gateways[id] })), modo: payments.mode, hoy: today() };
@@ -376,6 +385,93 @@ function currentOffer(db,row) {
   return db.prepare('SELECT * FROM ofertas_mercado WHERE solicitud_id=? AND version=?').get(row.id,row.cotizacion_version);
 }
 
+function guestCode(db, folio, version) {
+  const { secreto } = db.prepare('SELECT secreto FROM clave_cotizaciones_invitado WHERE id=1').get();
+  return createHmac('sha256',secreto).update(`${folio}:${version}`).digest('base64url');
+}
+
+async function quoteGuest(db, body) {
+  if (!mail.configured) throw fail(503,'El envío de cotizaciones no está disponible temporalmente.');
+  const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
+  if (!validEmail(email)) throw fail(400,'Ingrese un correo válido para recibir la cotización.');
+  const id = number(body.publicacion_id,'el vehículo',1,Number.MAX_SAFE_INTEGER);
+  const tipo = option(body.tipo,['arriendo','venta'],'la operación');
+  const comuna = coveredCommune(body.comuna);
+  const entrega = option(body.tipo_entrega,Object.keys(entregas),'el tipo de entrega');
+  const { from, to, days } = tipo === 'arriendo' ? dates(body.desde,body.hasta) : {from:'',to:'',days:1};
+  const folio = atomic(db, () => {
+    const now = Date.now();
+    const listing = publicListing(db,id);
+    if (!(tipo === 'arriendo' ? listing.renta : listing.venta) || busy(db,id,tipo,from,to)) throw fail(409,'El vehículo ya no está disponible para esta cotización.');
+    const total = number(tipo === 'arriendo' ? listing.tarifa * days : listing.precio,'el total de esta operación',1000,500_000_000);
+    const garantia = tipo === 'arriendo' ? listing.garantia : 0;
+    const prior = db.prepare(`SELECT s.id FROM cotizaciones_invitado g JOIN solicitudes_arriendo s ON s.id=g.folio
+      JOIN ofertas_mercado o ON o.solicitud_id=s.id AND o.version=g.version
+      WHERE s.correo=? AND s.publicacion_id=? AND s.comuna=? AND s.desde=? AND s.hasta=? AND o.tipo_entrega=?
+      AND o.total=? AND o.garantia=? AND o.vence>? AND g.utilizada IS NULL LIMIT 1`).get(email,id,comuna,from,to,entrega,total,garantia,now);
+    if (prior) return prior.id;
+    const pendingId = Number(db.prepare("INSERT INTO usuarios(usuario,nombre,rol,password_hash,activo) VALUES(?,'Cotización sin cuenta','lector','',0)")
+      .run('invitado-'+randomBytes(12).toString('hex')).lastInsertRowid);
+    const folio = 'SA-' + randomBytes(12).toString('hex');
+    const vence = now + 48*60*60_000;
+    db.prepare(`INSERT INTO solicitudes_arriendo
+      (id,publicacion_id,cliente_id,vendedor_id,vehiculo,nombre,correo,telefono,comuna,desde,hasta,creado,tipo,empresa_id,tipo_entrega,cotizacion_total,cotizacion_vence,cotizacion_version)
+      VALUES (?,?,?,?,?,'',?,'',?,?,?,?,?,?,?,?,?,1)`)
+      .run(folio,id,pendingId,listing.vendedor_id,listing.marca+' '+listing.modelo,email,comuna,from,to,now,tipo,listing.empresa_id || null,entrega,total,vence);
+    db.prepare(`INSERT INTO ofertas_mercado VALUES(?,?,1,?,?,?,?,?,?,?,'',0,?,?,?)`)
+      .run('OF-'+randomBytes(12).toString('hex'),folio,id,tipo,comuna,from,to,entrega,total,garantia,vence,now);
+    db.prepare('INSERT INTO cotizaciones_invitado(folio,version) VALUES(?,1)').run(folio);
+    notices.enqueue(db,folio,'cotizacion',1);
+    return folio;
+  });
+  await requestDispatcher(db).deliver({folio,kind:'cotizacion',version:1});
+  return { id:folio, correo_enviado:notices.statuses(db,folio,1).some(row=>row.estado==='enviada') };
+}
+
+function guestOffer(db, body) {
+  const token = typeof body.token === 'string' && /^(SA-[a-f0-9]{24})\.([\w-]{43})$/.exec(body.token);
+  const guest = token && db.prepare('SELECT * FROM cotizaciones_invitado WHERE folio=?').get(token[1]);
+  if (!guest || !timingSafeEqual(Buffer.from(token[2]),Buffer.from(guestCode(db,guest.folio,guest.version)))) throw fail(404,'El enlace de cotización no es válido.');
+  const row = db.prepare('SELECT * FROM solicitudes_arriendo WHERE id=?').get(guest.folio);
+  const offer = currentOffer(db,row);
+  if (guest.utilizada) throw fail(409,'El enlace ya fue utilizado. Consulte el pedido desde la misma sesión.');
+  if (!offer || offer.version !== guest.version || offer.vence <= Date.now()) throw fail(409,'La cotización venció. Solicite una nueva desde la ficha del vehículo.');
+  return { row,offer };
+}
+
+function guestQuoteView(db, body) {
+  const { row,offer } = guestOffer(db,body);
+  return { vehiculo:row.vehiculo, folio:row.id, oferta:offer,
+    proveedores:payments.available().map(id=>({id,nombre:payments.gateways[id]})), modo:payments.mode };
+}
+
+function confirmGuest(db, current, body) {
+  const nombre = text(body.nombre,'el nombre completo',120,2);
+  const telefono = text(body.telefono,'el teléfono',24,7);
+  if (!/^\+?[0-9() -]+$/.test(telefono) || !/^\d{8,15}$/.test(telefono.replace(/\D/g,''))) throw fail(400,'Ingrese un teléfono de 8 a 15 dígitos.');
+  return atomic(db, () => {
+    const { row,offer } = guestOffer(db,body);
+    const saved = db.prepare('SELECT usuario_id FROM compradores_invitados WHERE correo=?').get(row.correo);
+    const same = current?.rol === 'lector' && (current.id === saved?.usuario_id || (current.email_verificado && current.email?.toLowerCase() === row.correo));
+    if (current && !same) throw fail(403,'Cierre la sesión actual para confirmar esta cotización.');
+    let id = same ? current.id : saved?.usuario_id;
+    if (!id) {
+      id = row.cliente_id;
+      db.prepare("UPDATE usuarios SET nombre=?,password_hash='invitado-mercado',email_verificado=1,activo=1 WHERE id=?").run(nombre,id);
+      db.prepare('INSERT INTO compradores_invitados VALUES(?,?)').run(row.correo,id);
+    }
+    if (!same && !db.prepare("SELECT id FROM usuarios WHERE id=? AND activo=1 AND rol='lector'").get(id)) throw fail(403,'La compra no está disponible para este acceso. Contacte a Rental MVV.');
+    const order = createOrder(db,{id,rol:'lector'},row,offer);
+    // Si ya hay una solicitud para las mismas fechas, el pedido identifica al comprador.
+    const buyerForRequest = db.prepare('SELECT 1 FROM solicitudes_arriendo WHERE cliente_id=? AND publicacion_id=? AND comuna=? AND desde=? AND hasta=? AND id<>?')
+      .get(id,row.publicacion_id,row.comuna,row.desde,row.hasta,row.id) ? row.cliente_id : id;
+    db.prepare('UPDATE solicitudes_arriendo SET cliente_id=?,nombre=?,telefono=?,pedido_id=? WHERE id=?').run(buyerForRequest,nombre,telefono,order.id,row.id);
+    if (buyerForRequest !== row.cliente_id) db.prepare("DELETE FROM usuarios WHERE id=? AND activo=0 AND password_hash='' AND usuario LIKE 'invitado-%'").run(row.cliente_id);
+    db.prepare('UPDATE cotizaciones_invitado SET utilizada=? WHERE folio=?').run(Date.now(),row.id);
+    return { pedido:order, cookie:same ? undefined : auth.crearSesion(db,id).cookie };
+  });
+}
+
 function requestDispatcher(db) {
   return notices.createDispatcher(db, ({folio,kind,version}) => {
     const row = db.prepare('SELECT * FROM solicitudes_arriendo WHERE id=?').get(folio);
@@ -384,7 +480,9 @@ function requestDispatcher(db) {
     const offer = kind === 'cotizacion' ? currentOffer(db,row) : null;
     if (kind === 'cotizacion' && (!offer || offer.version !== version || offer.vence <= Date.now())) return null;
     const detalles = requestDetails(offer ? {...row,tipo_entrega:offer.tipo_entrega} : row);
-    let to = account?.email;
+    const guest = offer && db.prepare('SELECT version,utilizada FROM cotizaciones_invitado WHERE folio=?').get(folio);
+    if (guest && (guest.version !== version || guest.utilizada)) return null;
+    let to = guest ? row.correo : account?.email;
     if (kind === 'solicitud_empresa') {
       const company = row.empresa_id && db.prepare('SELECT email FROM empresas_mercado WHERE id=? AND vendedor_id=? AND activo=1').get(row.empresa_id,row.vendedor_id);
       if (row.empresa_id && !company) throw fail(409,'La empresa original debe estar activa para enviar el aviso.');
@@ -394,11 +492,15 @@ function requestDispatcher(db) {
     if (offer) {
       const clp = value => new Intl.NumberFormat('es-CL',{ style:'currency',currency:'CLP' }).format(value);
       const expiry = new Intl.DateTimeFormat('es-CL',{ dateStyle:'long',timeStyle:'short',timeZone:'America/Santiago' }).format(offer.vence);
+      if (guest && offer.tipo === 'arriendo') {
+        const days = (Date.parse(offer.hasta) - Date.parse(offer.desde)) / ONE_DAY;
+        detalles.push(['Días de arriendo',days],['Tarifa por día',clp(offer.total / days)]);
+      }
       detalles.push(['Oferta',offer.id],['Total en CLP',clp(offer.total)],['Extras incluidos',offer.extras || 'Sin extras'],
         ['Importe de extras incluido',clp(offer.extras_total)],['Garantía separada',clp(offer.garantia)],['Vigencia (hora de Santiago)',expiry]);
     }
     if (!validEmail(to)) throw fail(409,'El aviso requiere un destinatario habilitado.');
-    return { to,data:{folio,detalles} };
+    return { to,data:{folio,detalles,...(guest ? { enlace_invitado:folio+'.'+guestCode(db,folio,version) } : {})} };
   });
 }
 
@@ -441,6 +543,7 @@ async function issueQuote(db,user,id,body) {
   const guarantee = number(body.garantia ?? 0, 'la garantía separada en pesos chilenos', 0, 5_000_000);
   const row = atomic(db, () => {
     const quote = quoteFor(db,user,id);
+    if (db.prepare('SELECT 1 FROM cotizaciones_invitado WHERE folio=?').get(id)) throw fail(409,'Esta oferta se emitió con la tarifa oficial y no admite cambios.');
     const existing = currentOffer(db,quote);
     const prior = quote.pedido_id && rawOrder(db,quote.pedido_id);
     if (prior && !['cancelada','vencida'].includes(orderView(prior,user).estado)) {
@@ -510,10 +613,11 @@ function createOrder(db, user, request, offer) {
   return getOrder(db, user, id);
 }
 
-const orderSelect = `SELECT o.*, buyer.nombre AS comprador,seller.nombre AS vendedor,
+const orderSelect = `SELECT o.*, coalesce(nullif(request.nombre,''),buyer.nombre) AS comprador,seller.nombre AS vendedor,
   offer.solicitud_id,offer.tipo_entrega,offer.extras,offer.extras_total FROM pedidos_mercado o
   JOIN usuarios buyer ON buyer.id=o.comprador_id JOIN usuarios seller ON seller.id=o.vendedor_id
-  LEFT JOIN ofertas_mercado offer ON offer.id=o.oferta_id`;
+  LEFT JOIN ofertas_mercado offer ON offer.id=o.oferta_id
+  LEFT JOIN solicitudes_arriendo request ON request.id=offer.solicitud_id`;
 const pending = ['reservada','pago_pendiente','rechazada'];
 function rawOrder(db, id) { return db.prepare(orderSelect + ' WHERE o.id=?').get(id); }
 function scopedOrder(db, user, id, buyerOnly = false) {
@@ -635,9 +739,13 @@ function writeOutcome(db, provider, payment) {
 
 async function startPayment(db, user, id, body) {
   const provider = option(body.proveedor, payments.available(), 'una forma de pago habilitada');
+  const guest = db.prepare(`SELECT s.correo FROM pedidos_mercado p JOIN ofertas_mercado o ON o.id=p.oferta_id
+    JOIN solicitudes_arriendo s ON s.id=o.solicitud_id JOIN cotizaciones_invitado g ON g.folio=s.id
+    WHERE p.id=? AND p.comprador_id=?`).get(id,user.id);
+  const buyerEmail = guest?.correo || (user.email_verificado ? user.email : '');
   let email = '';
   if (provider === 'flow' && payments.mode !== 'demo') {
-    email = user.email_verificado ? user.email : '';
+    email = buyerEmail;
     if (!validEmail(email)) throw fail(400, 'Flow necesita un correo válido para continuar.');
   }
   const order = atomic(db, () => {
@@ -657,7 +765,7 @@ async function startPayment(db, user, id, body) {
   if (payments.mode === 'demo') return { simulado:true, pedido:orderView(order,user) };
   if (order.checkout_url) return { url:order.checkout_url };
   let checkout;
-  try { checkout = await payments.start(order, provider, email || (user.email_verificado ? user.email : '')); }
+  try { checkout = await payments.start(order, provider, email || buyerEmail); }
   catch (error) {
     paymentCase(db,order,provider,'','inicio_incierto');
     throw error;
@@ -782,5 +890,6 @@ function startOperations(db) {
 }
 
 module.exports = { init, categories, comunas, catalog, publicListing, saveListing, requestRental, rentalRequests, issueQuote, acceptQuote, allOrders, getOrder, paymentCases, resolvePaymentCase,
+  quoteGuest, guestQuoteView, confirmGuest,
   startOperations, notificationFailures,retryNotification,
   startPayment, simulate, cancel, refreshPayment, receipt, handoff, writeOutcome, savePhoto, photo, ownListings, sellers };

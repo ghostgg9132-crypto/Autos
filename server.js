@@ -939,6 +939,20 @@ async function marketApi(req,res,url,user) {
   const listing = route.match(/^\/vehiculos\/([1-9]\d{0,14})(\/foto)?$/);
   if (method === 'GET' && route === '/catalogo') return send(market.catalog(db,Object.fromEntries(url.searchParams)));
   if (method === 'GET' && listing && !listing[2]) return send(market.publicListing(db,Number(listing[1])));
+  if (method === 'POST' && ['/cotizar-invitado','/oferta-invitado','/confirmar-invitado'].includes(route)) {
+    limitar(req,route,12,15);
+    const body = await json(req);
+    if (route === '/cotizar-invitado') {
+      await turnstile.check(db,body.turnstileToken,'cotizacion_invitado');
+      const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
+      if (validEmail(email)) limitar(req,'cotizaciones-correo',8,60,email);
+      return send(await market.quoteGuest(db,body));
+    }
+    if (route === '/oferta-invitado') return send(market.guestQuoteView(db,body));
+    const { pedido,cookie } = market.confirmGuest(db,user,body);
+    if (cookie) res.setHeader('Set-Cookie',cookie);
+    return send(pedido);
+  }
   if (!user) throw httpError(401,'Inicie sesión para usar esta función.','SESION_VENCIDA');
   if (method === 'GET' && route === '/mis-publicaciones') return send(market.ownListings(db,user));
   if (method === 'GET' && route === '/empresas') return send(companies.list(db,user));
@@ -1099,7 +1113,7 @@ const routes = [
   ['POST', /^\/api\/usuarios\/(\d+)\/invitacion$/, (req, m, q, u) => reenviarInvitacion(Number(m[1]), u), ADMIN],
   ['POST', /^\/api\/usuarios\/(\d+)\/enlace$/, (req, m, q, u) => generarEnlaceUsuario(Number(m[1]), u), ADMIN],
   // usuarios (solo administrador)
-  ['GET', /^\/api\/usuarios$/, () => db.prepare(`SELECT ${COLS_USR} FROM usuarios WHERE registro_pendiente = 0 OR email_verificado = 1 OR alta_manual = 1 OR password_hash <> '' ORDER BY registro_pendiente DESC, activo DESC, usuario`).all(), ADMIN],
+  ['GET', /^\/api\/usuarios$/, () => db.prepare(`SELECT ${COLS_USR} FROM usuarios WHERE (registro_pendiente = 0 OR email_verificado = 1 OR alta_manual = 1 OR password_hash <> '') AND NOT (usuario LIKE 'invitado-%' AND (activo=0 OR password_hash='invitado-mercado')) ORDER BY registro_pendiente DESC, activo DESC, usuario`).all(), ADMIN],
   ['POST', /^\/api\/usuarios$/, async (req, m, q, u) => {
     limitar(req, 'invitar-admin', 25, 15, u.id);
     const body = await json(req);
@@ -1222,8 +1236,9 @@ const privateAssets = new Set(['/styles.css', '/charts.js', '/js/validacion.js',
   '/js/core.js', '/js/forms.js', '/js/views.js', '/js/main.js']);
 const challengeOrigin = 'https://challenges.cloudflare.com';
 
-function headersFor(res, pathname) {
-  const challenge = !!turnstile.sitekey && ['/acceso', '/app'].includes(pathname);
+function headersFor(res, pathname, params) {
+  const fleet = pathname === '/' && (params?.get('seccion') === 'flota' || params?.has('tipo') || params?.has('vehiculo'));
+  const challenge = !!turnstile.sitekey && (fleet || ['/acceso', '/app'].includes(pathname));
   res.setHeader('Cache-Control', 'no-store');
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Referrer-Policy', 'no-referrer');
@@ -1242,7 +1257,7 @@ const server = http.createServer({ maxHeaderSize: 8192 }, async (req, res) => {
   headersFor(res, '');
   try {
     const url = new URL(req.url, 'http://localhost');
-    headersFor(res, url.pathname);
+    headersFor(res, url.pathname,url.searchParams);
     const q = Object.fromEntries(url.searchParams);
     if (url.pathname.startsWith('/pagos/') && await marketWebhook(req,res,url)) return;
     if (url.pathname.startsWith('/api/')) {

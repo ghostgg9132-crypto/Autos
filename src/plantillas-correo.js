@@ -19,7 +19,8 @@ const tabla = 'role="presentation" cellspacing="0" cellpadding="0" border="0" wi
 
 function render(tipo, datos = {}) {
   if (!Object.hasOwn(plantillas, tipo)) throw new TypeError('Tipo de correo desconocido');
-  const p = plantillas[tipo];
+  const guest = tipo === 'cotizacion' && datos.enlace_invitado;
+  const p = guest ? { ...plantillas[tipo], cuerpo:'Revise el precio oficial y las fechas. Use el enlace para completar sus datos y continuar con su reserva o compra.', accion:'Revisar y confirmar' } : plantillas[tipo];
   const base = new URL(datos.origin);
   const loopback = !['production', 'prod'].includes(process.env.NODE_ENV) && datos.allowLocalPreview === true && base.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(base.hostname);
   if ((base.protocol !== 'https:' && !loopback) || base.href !== base.origin + '/') throw new TypeError('Se requiere el origen HTTPS del portal');
@@ -30,6 +31,9 @@ function render(tipo, datos = {}) {
     if (url.origin !== base.origin || url.username || url.password || url.pathname !== '/acceso' || url.search ||
         !new RegExp('^' + tipo + '=[A-Za-z0-9_-]{43}$').test(token)) throw new TypeError('Enlace de cuenta inválido');
     href = url.href;
+  } else if (guest) {
+    if (!/^SA-[a-f0-9]{24}\.[A-Za-z0-9_-]{43}$/.test(guest)) throw new TypeError('Enlace de cotización inválido');
+    href = base.origin + '/#cotizacion=' + guest;
   } else if (p.ruta) href = base.origin + p.ruta;
   else if (p.accion) {
     if (!/^SA-[a-f0-9]{24}$/.test(datos.folio || '')) throw new TypeError('Folio de cotización inválido');

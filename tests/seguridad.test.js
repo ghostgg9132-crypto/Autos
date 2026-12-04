@@ -78,6 +78,8 @@ test('Turnstile, controles HTTP, roles y respaldos cifrados', {timeout:35000}, a
     assert.match(policy,/frame-src https:\/\/challenges\.cloudflare\.com/);
     assert.doesNotMatch(policy,/unsafe-inline/);
     assert.doesNotMatch((await call('/',200)).headers.get('content-security-policy'),/challenges.cloudflare.com/);
+    assert.match((await call('/?seccion=flota',200)).headers.get('content-security-policy'),/frame-src https:\/\/challenges\.cloudflare\.com/);
+    await call('/api/mercado/cotizar-invitado',403,{body:{email:'cliente@flota.example',turnstileToken:'entrar-no-es-cotizacion'}});
     for(const [challenge,status] of [[undefined,403],['x'.repeat(2049),403],['vencido',403],['entrar-externo',403],['invitar-1',403],['falla-proveedor',503],['respuesta-malformada',503]]) {
       assert.equal((await call('/api/login',status,{body:login(challenge)})).headers.get('cache-control'),'no-store');
     }
