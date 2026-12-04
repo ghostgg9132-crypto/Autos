@@ -153,19 +153,6 @@
   white-space: nowrap;
 }
 
-.brand-mark {
-  display: inline-grid;
-  flex: 0 0 auto;
-  place-items: center;
-  inline-size: 2.25rem;
-  block-size: 2.25rem;
-  color: var(--mark-ink);
-  background: var(--mark-bg);
-  border-radius: 4px 12px 4px 4px;
-  font: 700 .85rem/1 var(--font-display);
-  letter-spacing: .025em;
-}
-
 .theme-picker {
   display: inline-flex;
   align-items: center;

@@ -276,15 +276,20 @@ function bookingForm(item, kind) {
   let keepDates = false;
   try { if (rent) { dateValid(start,end); keepDates = true; } } catch {}
   const commune = market.comunas.find(value => searchKey(value) === searchKey($('#searchCity').value.trim())) || '';
+  const pickup = item.entrega_arriendo.sucursal;
   return `<section class="reserve-box"><h3>${rent ? 'Solicitar arriendo' : 'Precio de compra'}</h3>
     <form id="bookingForm">
       ${rent && keepDates ? `<p>Retiro ${esc(date(start))} · Devolución ${esc(date(end))}</p><input type="hidden" name="desde" value="${esc(start)}"><input type="hidden" name="hasta" value="${esc(end)}">` :
         rent ? `<div class="editor-grid"><label>Retiro<input type="date" name="desde" min="${esc(market.hoy)}" value="${esc(start)}" lang="es-CL" required></label>
       <label>Devolución<input type="date" name="hasta" min="${esc(market.hoy)}" value="${esc(end)}" lang="es-CL" required></label></div>` : ''}
       <div class="editor-grid">
-        ${select('Comuna de entrega','comuna',[['','Seleccione una comuna'],...market.comunas],commune)}
         ${select('Tipo de entrega','tipo_entrega',Object.entries(deliveryTypes),address.searchParams.get('tipo_entrega') || 'retiro_sucursal')}
+        ${select('Comuna de entrega','comuna',rent ? [pickup] : [['','Seleccione una comuna'],...market.comunas],rent ? pickup : commune)}
       </div>
+      ${rent ? `<fieldset class="delivery-address editor-grid" data-delivery-address hidden disabled><legend>Dirección de entrega</legend>
+        ${input('Calle','calle','','autocomplete="address-line1" minlength="2" maxlength="100" required')}
+        ${input('Número','numero','','maxlength="12" required')}
+      </fieldset>` : ''}
       <div class="quote-summary" id="localQuote" aria-live="polite"></div>
       ${input('Correo electrónico','email',profile?.rol === 'lector' ? profile.email : '', 'type="email" autocomplete="email" maxlength="254" required')}
       <p class="form-note">Recibirás el precio oficial y el enlace para confirmar. Podrás completar tus datos cuando decidas continuar.</p>
@@ -307,7 +312,7 @@ function details(item, selected) {
       ${valueOptions(choices.map((option,index) => [option.id, [option.modelo,option.anio,price(option.valor), 'Unidad ' + (index+1)].filter(Boolean).join(' · ')]),item.id)}
       </select></label></div>` : ''}
     <div class="detail-grid"><div class="detail-photo"><img data-fallback src="${imageSource(item.foto)}" alt="${esc(vehicleName(item))}"></div>
-      <div class="detail-copy"><p class="eyebrow">${esc(item.categoria)}</p><h3>${esc(item.anio)} · ${esc(item.comuna)}</h3>
+      <div class="detail-copy"><p class="eyebrow">${esc(item.categoria)}</p><h3>${esc(item.anio)}${rent ? '' : ' · ' + esc(item.comuna)}</h3>
         <ul class="detail-specs" aria-label="Características">${specs(item)}</ul>
         <p>${esc(item.descripcion || 'Revisa las condiciones antes de confirmar tu solicitud.')}</p>
         ${item.foto_referencial ? '<p class="form-note">Foto referencial</p>' : ''}
@@ -318,6 +323,22 @@ function details(item, selected) {
   $('#vehicleVariant')?.addEventListener('change', event => openVehicle(event.target.value));
   const form = $('#bookingForm');
   form.elements.comuna.required = true;
+  const delivery = form.elements.tipo_entrega;
+  const communeField = form.elements.comuna;
+  const deliveryAddress = form.querySelector('[data-delivery-address]');
+  const pickup = item.entrega_arriendo.sucursal;
+  const deliveryFee = item.entrega_arriendo.domicilio_clp;
+  let homeCommune = market.comunas.find(value => searchKey(value) === searchKey($('#searchCity').value.trim())) || '';
+  const atHome = () => rent && delivery.value === 'entrega_domicilio';
+  function updateDelivery() {
+    if (!rent) return;
+    const home = atHome();
+    deliveryAddress.hidden = deliveryAddress.disabled = !home;
+    communeField.innerHTML = home ? valueOptions([['','Seleccione una comuna'],...market.comunas],homeCommune) : valueOptions([pickup],pickup);
+  }
+  updateDelivery();
+  delivery.addEventListener('change', () => { updateDelivery(); quote(); });
+  communeField.addEventListener('change', () => { if (atHome()) homeCommune = communeField.value; });
   calendarioArriendo.enhance(form);
   dateLimits(form);
   form.elements.desde?.addEventListener('change', () => { dateLimits(form,true); quote(); });
@@ -329,7 +350,9 @@ function details(item, selected) {
     const total = modeTotal(item, rent, days);
     $('#localQuote').innerHTML = rent
       ? `<p>${price(item.tarifa)} CLP por día${item.tarifa_usd ? ' · ' + usd(item.tarifa_usd) : ''}${days ? ' · ' + days + (days === 1 ? ' día' : ' días') : ''}</p>
-         ${days ? `<p><strong>${price(total)} CLP</strong> por el arriendo</p>` : '<p>Selecciona las fechas para calcular el total.</p>'}
+         ${days ? `<p>Arriendo ${price(total)} CLP</p>` : '<p>Selecciona las fechas para calcular el total.</p>'}
+         ${atHome() ? `<p>Entrega a domicilio ${price(deliveryFee)} CLP</p>` : `<p>Retiro en sucursal · ${esc(pickup)}</p>`}
+         ${days ? `<p><strong>Total a pagar ${price(total + (atHome() ? deliveryFee : 0))} CLP</strong></p>` : ''}
          <p>Garantía por separado ${price(item.garantia)} CLP.</p>
          <p>${Number(item.kilometros) ? esc(item.kilometros) + ' km incluidos por día.' : 'Confirma el kilometraje con nuestro equipo.'}</p>`
       : `<strong>${price(total)} CLP</strong>`;
@@ -356,7 +379,8 @@ async function showGuestQuote(token) {
   const offer = result.oferta;
   openModal('Confirma tu cotización', `<h3>${esc(result.vehiculo)}</h3><p>Folio ${esc(result.folio)} · ${esc(offer.comuna)} · ${esc(deliveryTypes[offer.tipo_entrega])}</p>
     ${offer.tipo==='arriendo' ? `<p>Retiro ${esc(date(offer.desde))} · Devolución ${esc(date(offer.hasta))}</p>` : ''}
-    <p class="quote-summary">Precio oficial <strong>${price(offer.total)} CLP</strong></p>
+    ${offer.cargo_entrega ? `<p>Dirección ${esc(offer.calle)} ${esc(offer.numero)}</p><p>Arriendo ${price(offer.total - offer.cargo_entrega)} CLP · Entrega a domicilio ${price(offer.cargo_entrega)} CLP</p>` : ''}
+    <p class="quote-summary">Total a pagar <strong>${price(offer.total)} CLP</strong></p>
     ${offer.garantia ? `<p>Garantía por separado ${price(offer.garantia)} CLP.</p>` : ''}
     <p class="form-note">Cotización vigente hasta el ${timestamp(offer.vence)}. La disponibilidad se confirma al continuar.</p>
     ${result.proveedores.length ? `<form id="guestConfirmation" class="editor-grid">
@@ -388,6 +412,10 @@ function orderDates(order) {
   return ` · ${date(order.desde)} a ${date(order.hasta)} (${esc(order.dias)} ${order.dias === 1 ? 'día' : 'días'})`;
 }
 
+function orderDelivery(order) {
+  return order.cargo_entrega ? `<p class="form-note">Entrega a domicilio ${price(order.cargo_entrega)} CLP · ${esc(order.calle)} ${esc(order.numero)}, ${esc(order.comuna)}</p>` : '';
+}
+
 function orderStatus(order) {
   return `<span class="status" data-state="${esc(order.estado)}">${esc(states[order.estado] || order.estado)}</span>`;
 }
@@ -405,7 +433,7 @@ function externalCheckout(value) {
 
 function showCheckout(order) {
   const summary = `<p>${esc(operation(order))} de <strong>${esc(order.vehiculo)}</strong>${orderDates(order)}.</p>
-    <p class="quote-summary">Total del pedido <strong>${price(order.total)} CLP</strong></p>
+    <p class="quote-summary">Total del pedido <strong>${price(order.total)} CLP</strong></p>${orderDelivery(order)}
     ${Number(order.garantia) ? `<p class="form-note">Garantía informada por separado ${price(order.garantia)} CLP.</p>` : ''}
     ${order.vence ? `<p class="form-note">Esta reserva temporal vence el ${timestamp(order.vence)}.</p>` : ''}`;
   if (!market.proveedores.length) {
@@ -474,7 +502,7 @@ function showOrder(order) {
   openModal(operation(order) + ' · ' + order.vehiculo, `
     ${orderStatus(order)}
     <p class="order-summary">${esc(order.comuna)}${orderDates(order)}${order.tipo_entrega ? ' · ' + esc(deliveryTypes[order.tipo_entrega]) : ''}</p>
-    <p class="quote-summary">Total del pedido <strong>${price(order.total)} CLP</strong></p>
+    <p class="quote-summary">Total del pedido <strong>${price(order.total)} CLP</strong></p>${orderDelivery(order)}
     ${order.folio ? `<p>Folio ${esc(order.folio)}</p>` : ''}
     ${order.oferta_id ? `<p class="form-note">Solicitud ${esc(order.solicitud_id)} · Oferta ${esc(order.oferta_id)} · Pedido ${id}</p>` : ''}
     ${order.garantia ? `<p class="form-note">Garantía separada ${price(order.garantia)} CLP.</p>` : ''}
@@ -517,6 +545,8 @@ function receiptDetails(order) {
   const fields = [
     ['Comprobante', order.folio], ['Pedido', order.id], ['Solicitud', order.solicitud_id], ['Oferta', order.oferta_id],
     ['Vehículo', order.vehiculo], ['Operación', operation(order)], ['Comuna', order.comuna], ['Entrega', deliveryTypes[order.tipo_entrega]],
+    ['Dirección de entrega', order.cargo_entrega ? order.calle + ' ' + order.numero : ''],
+    ['Cargo por entrega', order.cargo_entrega ? price(order.cargo_entrega) + ' CLP' : ''],
     ['Cliente', order.comprador], ['Atención', 'Rental MVV'], ['Fechas',
       order.tipo === 'arriendo' ? `${date(order.desde)} a ${date(order.hasta)}` : ''],
     ['Medio de pago', providerNames[order.proveedor]], ['Referencia', order.referencia],
@@ -573,17 +603,18 @@ async function showQuote(id) {
   const activeOrder = row.pedido_id && !['vencida','cancelada'].includes(row.pedido_estado);
   const offer = row.oferta;
   const live = offer && offer.vence > Date.now();
+  const editable = seller && !activeOrder && offer?.cargo_entrega === undefined;
   const details = `<p>${esc(operation(row))} · ${esc(row.comuna)}</p>
     ${row.tipo === 'arriendo' ? `<p>Retiro ${esc(date(row.desde))} · Devolución ${esc(date(row.hasta))}</p>` : ''}
     <p>Solicitud ${esc(row.id)}</p><p>${esc(quoteState(row))}</p>
-    <p>${esc(deliveryTypes[offer?.tipo_entrega || row.tipo_entrega])}</p>
+    <p>${esc(deliveryTypes[offer?.tipo_entrega || row.tipo_entrega])}</p>${offer ? orderDelivery(offer) : ''}
     ${offer ? `<p>Oferta ${esc(offer.id)}</p><p><strong>Total ${price(offer.total)} CLP</strong></p>
       <p>Extras ${esc(offer.extras || 'Sin extras')}${offer.extras_total ? ' · ' + price(offer.extras_total) + ' CLP incluidos' : ''}</p>
       <p>Garantía separada ${price(offer.garantia)} CLP</p><p>Vigencia hasta ${esc(timestamp(offer.vence))}.</p>` : ''}`;
   const actions = activeOrder ? `<a class="btn btn-primary" href="/mi-cuenta?pedido=${esc(row.pedido_id)}">Ver pedido</a>` :
     !seller && live && !row.pedido_id && row.puede_pagar ? '<button class="btn btn-primary" type="submit">Confirmar y elegir medio de pago</button>' : '';
   const notes = !seller && live && !row.puede_pagar ? '<p class="form-note">Los pagos en línea estarán disponibles cuando se habiliten los medios de pago.</p>' : '';
-  openModal(row.vehiculo, details + `<form id="quoteForm">${seller && !activeOrder ? `<p>${esc(row.nombre)} · ${esc(row.correo)} · ${esc(row.telefono)}</p>
+  openModal(row.vehiculo, details + `<form id="quoteForm">${editable ? `<p>${esc(row.nombre)} · ${esc(row.correo)} · ${esc(row.telefono)}</p>
     ${input('Total de la cotización (CLP)','total',row.cotizacion_total,'type="number" min="1000" max="500000000" step="1" required')}
     <div class="editor-grid">
       ${select('Tipo de entrega','tipo_entrega',Object.entries(deliveryTypes),offer?.tipo_entrega || row.tipo_entrega)}
@@ -593,7 +624,7 @@ async function showQuote(id) {
     </div>
     <p class="form-note">El cliente recibirá la cotización por correo, con 48 horas de vigencia.</p>` : notes}
     ${formMessage}<div class="dialog-actions">${closeButton}${actions}
-    ${seller && !activeOrder ? '<button class="btn btn-primary" type="submit">Enviar cotización</button>' : ''}</div></form>
+    ${editable ? '<button class="btn btn-primary" type="submit">Enviar cotización</button>' : ''}</div></form>
     ${seller && row.notificaciones?.length ? '<h3>Avisos por correo</h3>' + renderNotices(row.notificaciones) : ''}`);
   const form = $('#quoteForm');
   if (!form.querySelector('[type=submit]')) return;

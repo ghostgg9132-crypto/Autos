@@ -15,6 +15,7 @@ const entregas = { retiro_sucursal:'Retiro en sucursal', entrega_domicilio:'Entr
 const photos = ['compacto','suv','camioneta','van','electrico','moto'];
 const states = ['reservada','pago_pendiente','pagada','vencida','cancelada','revision','reembolsada','rechazada'];
 const ONE_DAY = 86_400_000;
+const entregaArriendo = { sucursal:'Vitacura', domicilio_clp:50_000 };
 const hold = 30 * 60_000;
 const clock = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Santiago', year: 'numeric', month: '2-digit', day: '2-digit' });
 const today = () => clock.format(new Date());
@@ -103,6 +104,10 @@ function init(db) {
     );
   `);
   db.prepare('INSERT OR IGNORE INTO clave_cotizaciones_invitado VALUES(1,?)').run(randomBytes(32));
+  const guestColumns = new Set(db.prepare('PRAGMA table_info(cotizaciones_invitado)').all().map(column=>column.name));
+  for (const [column, definition] of Object.entries({calle:"TEXT NOT NULL DEFAULT ''",numero:"TEXT NOT NULL DEFAULT ''",cargo_entrega:'INTEGER NOT NULL DEFAULT 0'})) {
+    if (!guestColumns.has(column)) db.exec(`ALTER TABLE cotizaciones_invitado ADD COLUMN ${column} ${definition}`);
+  }
   companies.init(db);
   const requestColumns = new Set(db.prepare('PRAGMA table_info(solicitudes_arriendo)').all().map(column => column.name));
   for (const [column, definition] of Object.entries({
@@ -308,7 +313,7 @@ function catalog(db, query) {
   });
   return { vehiculos: grouped, categorias: categories,
     comunas,
-    cotizacion_directa: true,
+    cotizacion_directa:true, entrega_arriendo:entregaArriendo,
     hay_venta: published.some(row => row.venta && !busy(db,row.id,'venta')),
     empresas: [...new Map(published.filter(row=>row.empresa_id && row.empresa_nombre).map(row=>[row.empresa_id,{id:row.empresa_id,nombre:row.empresa_nombre}])).values()],
     proveedores: payments.available().map(id => ({ id, nombre: payments.gateways[id] })), modo: payments.mode, hoy: today() };
@@ -322,7 +327,7 @@ function coveredCommune(value) {
 function publicListing(db, id) {
   const row = dbListing(db, id);
   if (!row?.publicado || !row.vendedor_activo || row.retirado) throw fail(404, 'La publicación ya no está disponible.');
-  return viewListing(row);
+  return { ...viewListing(row), entrega_arriendo:entregaArriendo };
 }
 
 async function requestRental(db, user, body) {
@@ -390,6 +395,18 @@ function guestCode(db, folio, version) {
   return createHmac('sha256',secreto).update(`${folio}:${version}`).digest('base64url');
 }
 
+function rentalDelivery(tipo, comuna, entrega, body) {
+  if (tipo !== 'arriendo') return { calle:'',numero:'',cargo_entrega:0 };
+  if (entrega === 'retiro_sucursal') {
+    if (comuna !== entregaArriendo.sucursal) throw fail(400,'El retiro en sucursal está disponible solo en Vitacura.');
+    return { calle:'',numero:'',cargo_entrega:0 };
+  }
+  const calle = text(body.calle,'la calle de entrega',100,2);
+  const numero = text(body.numero,'el número de la dirección',12,1);
+  if (!/^\d{1,8}(?:[ -]?[A-Za-z])?$/.test(numero) || !/[1-9]/.test(numero)) throw fail(400,'Ingrese un número de dirección válido, por ejemplo 123 o 123 A.');
+  return {calle, numero:numero.toUpperCase(), cargo_entrega:entregaArriendo.domicilio_clp};
+}
+
 async function quoteGuest(db, body) {
   if (!mail.configured) throw fail(503,'El envío de cotizaciones no está disponible temporalmente.');
   const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
@@ -398,17 +415,20 @@ async function quoteGuest(db, body) {
   const tipo = option(body.tipo,['arriendo','venta'],'la operación');
   const comuna = coveredCommune(body.comuna);
   const entrega = option(body.tipo_entrega,Object.keys(entregas),'el tipo de entrega');
+  const {calle,numero,cargo_entrega} = rentalDelivery(tipo,comuna,entrega,body);
   const { from, to, days } = tipo === 'arriendo' ? dates(body.desde,body.hasta) : {from:'',to:'',days:1};
   const folio = atomic(db, () => {
     const now = Date.now();
     const listing = publicListing(db,id);
     if (!(tipo === 'arriendo' ? listing.renta : listing.venta) || busy(db,id,tipo,from,to)) throw fail(409,'El vehículo ya no está disponible para esta cotización.');
-    const total = number(tipo === 'arriendo' ? listing.tarifa * days : listing.precio,'el total de esta operación',1000,500_000_000);
+    const tarifa = number(tipo === 'arriendo' ? listing.tarifa * days : listing.precio,'el precio del vehículo',1000,500_000_000);
+    const total = number(tarifa + cargo_entrega,'el total en pesos chilenos',1000,500_000_000);
     const garantia = tipo === 'arriendo' ? listing.garantia : 0;
     const prior = db.prepare(`SELECT s.id FROM cotizaciones_invitado g JOIN solicitudes_arriendo s ON s.id=g.folio
       JOIN ofertas_mercado o ON o.solicitud_id=s.id AND o.version=g.version
       WHERE s.correo=? AND s.publicacion_id=? AND s.comuna=? AND s.desde=? AND s.hasta=? AND o.tipo_entrega=?
-      AND o.total=? AND o.garantia=? AND o.vence>? AND g.utilizada IS NULL LIMIT 1`).get(email,id,comuna,from,to,entrega,total,garantia,now);
+      AND g.calle=? AND g.numero=? AND g.cargo_entrega=?
+      AND o.total=? AND o.garantia=? AND o.vence>? AND g.utilizada IS NULL LIMIT 1`).get(email,id,comuna,from,to,entrega,calle,numero,cargo_entrega,total,garantia,now);
     if (prior) return prior.id;
     const pendingId = Number(db.prepare("INSERT INTO usuarios(usuario,nombre,rol,password_hash,activo) VALUES(?,'Cotización sin cuenta','lector','',0)")
       .run('invitado-'+randomBytes(12).toString('hex')).lastInsertRowid);
@@ -420,7 +440,7 @@ async function quoteGuest(db, body) {
       .run(folio,id,pendingId,listing.vendedor_id,listing.marca+' '+listing.modelo,email,comuna,from,to,now,tipo,listing.empresa_id || null,entrega,total,vence);
     db.prepare(`INSERT INTO ofertas_mercado VALUES(?,?,1,?,?,?,?,?,?,?,'',0,?,?,?)`)
       .run('OF-'+randomBytes(12).toString('hex'),folio,id,tipo,comuna,from,to,entrega,total,garantia,vence,now);
-    db.prepare('INSERT INTO cotizaciones_invitado(folio,version) VALUES(?,1)').run(folio);
+    db.prepare('INSERT INTO cotizaciones_invitado(folio,version,calle,numero,cargo_entrega) VALUES(?,1,?,?,?)').run(folio,calle,numero,cargo_entrega);
     notices.enqueue(db,folio,'cotizacion',1);
     return folio;
   });
@@ -436,12 +456,12 @@ function guestOffer(db, body) {
   const offer = currentOffer(db,row);
   if (guest.utilizada) throw fail(409,'El enlace ya fue utilizado. Consulte el pedido desde la misma sesión.');
   if (!offer || offer.version !== guest.version || offer.vence <= Date.now()) throw fail(409,'La cotización venció. Solicite una nueva desde la ficha del vehículo.');
-  return { row,offer };
+  return { row,offer,delivery:{calle:guest.calle,numero:guest.numero,cargo_entrega:guest.cargo_entrega} };
 }
 
 function guestQuoteView(db, body) {
-  const { row,offer } = guestOffer(db,body);
-  return { vehiculo:row.vehiculo, folio:row.id, oferta:offer,
+  const { row,offer,delivery } = guestOffer(db,body);
+  return { vehiculo:row.vehiculo, folio:row.id, oferta:{...offer,...delivery},
     proveedores:payments.available().map(id=>({id,nombre:payments.gateways[id]})), modo:payments.mode };
 }
 
@@ -480,7 +500,7 @@ function requestDispatcher(db) {
     const offer = kind === 'cotizacion' ? currentOffer(db,row) : null;
     if (kind === 'cotizacion' && (!offer || offer.version !== version || offer.vence <= Date.now())) return null;
     const detalles = requestDetails(offer ? {...row,tipo_entrega:offer.tipo_entrega} : row);
-    const guest = offer && db.prepare('SELECT version,utilizada FROM cotizaciones_invitado WHERE folio=?').get(folio);
+    const guest = offer && db.prepare('SELECT version,utilizada,calle,numero,cargo_entrega FROM cotizaciones_invitado WHERE folio=?').get(folio);
     if (guest && (guest.version !== version || guest.utilizada)) return null;
     let to = guest ? row.correo : account?.email;
     if (kind === 'solicitud_empresa') {
@@ -494,7 +514,8 @@ function requestDispatcher(db) {
       const expiry = new Intl.DateTimeFormat('es-CL',{ dateStyle:'long',timeStyle:'short',timeZone:'America/Santiago' }).format(offer.vence);
       if (guest && offer.tipo === 'arriendo') {
         const days = (Date.parse(offer.hasta) - Date.parse(offer.desde)) / ONE_DAY;
-        detalles.push(['Días de arriendo',days],['Tarifa por día',clp(offer.total / days)]);
+        detalles.push(['Días de arriendo',days],['Tarifa por día',clp((offer.total - guest.cargo_entrega) / days)]);
+        if (guest.cargo_entrega) detalles.push(['Dirección de entrega',`${guest.calle} ${guest.numero}`],['Cargo por entrega a domicilio',clp(guest.cargo_entrega)]);
       }
       detalles.push(['Oferta',offer.id],['Total en CLP',clp(offer.total)],['Extras incluidos',offer.extras || 'Sin extras'],
         ['Importe de extras incluido',clp(offer.extras_total)],['Garantía separada',clp(offer.garantia)],['Vigencia (hora de Santiago)',expiry]);
@@ -522,7 +543,8 @@ function quoteView(db,user,row) {
   const { cliente_id,vendedor_id,publicacion_id,empresa_id,...view } = row;
   const order = row.pedido_id && rawOrder(db,row.pedido_id);
   const offer = currentOffer(db,row);
-  return { ...view, oferta:offer || null, ...(user.rol === 'lector' ? {} : { notificaciones:notices.statuses(db,row.id,row.cotizacion_version) }),
+  const delivery = offer && db.prepare('SELECT calle,numero,cargo_entrega FROM cotizaciones_invitado WHERE folio=?').get(row.id);
+  return { ...view, oferta:offer ? {...offer,...delivery} : null, ...(user.rol === 'lector' ? {} : { notificaciones:notices.statuses(db,row.id,row.cotizacion_version) }),
     puede_pagar:!!offer && offer.vence > Date.now() && payments.available().length > 0,
     pedido_estado:order ? orderView(order,user).estado : null };
 }
@@ -607,17 +629,19 @@ function createOrder(db, user, request, offer) {
   if (busy(db, listingId, type, from, to)) throw fail(409, 'El vehículo ya está reservado en las fechas indicadas o se está procesando su venta.');
   const open = db.prepare("SELECT COUNT(*) AS count FROM pedidos_mercado WHERE comprador_id=? AND vence>? AND estado IN ('reservada','pago_pendiente','rechazada')").get(user.id, now).count;
   if (open >= 4) throw fail(429, 'Ya tiene cuatro pedidos pendientes. Complete o cancele uno para continuar.');
+  const cargoEntrega = db.prepare('SELECT cargo_entrega FROM cotizaciones_invitado WHERE folio=?').get(request.id)?.cargo_entrega || 0;
   db.prepare(`INSERT INTO pedidos_mercado(id,publicacion_id,vendedor_id,comprador_id,tipo,vehiculo,comuna,desde,hasta,dias,unitario,total,garantia,estado,creado,vence,oferta_id)
     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,'reservada',?,?,?)`).run(id, listing.id, listing.vendedor_id, user.id, type,
-    request.vehiculo, commune, from, to, days, Math.round(offer.total / days), offer.total, offer.garantia, now, Math.min(now+hold,offer.vence),offer.id);
+    request.vehiculo, commune, from, to, days, Math.round((offer.total - cargoEntrega) / days), offer.total, offer.garantia, now, Math.min(now+hold,offer.vence),offer.id);
   return getOrder(db, user, id);
 }
 
 const orderSelect = `SELECT o.*, coalesce(nullif(request.nombre,''),buyer.nombre) AS comprador,seller.nombre AS vendedor,
-  offer.solicitud_id,offer.tipo_entrega,offer.extras,offer.extras_total FROM pedidos_mercado o
+  offer.solicitud_id,offer.tipo_entrega,offer.extras,offer.extras_total,guest.calle,guest.numero,guest.cargo_entrega FROM pedidos_mercado o
   JOIN usuarios buyer ON buyer.id=o.comprador_id JOIN usuarios seller ON seller.id=o.vendedor_id
   LEFT JOIN ofertas_mercado offer ON offer.id=o.oferta_id
-  LEFT JOIN solicitudes_arriendo request ON request.id=offer.solicitud_id`;
+  LEFT JOIN solicitudes_arriendo request ON request.id=offer.solicitud_id
+  LEFT JOIN cotizaciones_invitado guest ON guest.folio=offer.solicitud_id`;
 const pending = ['reservada','pago_pendiente','rechazada'];
 function rawOrder(db, id) { return db.prepare(orderSelect + ' WHERE o.id=?').get(id); }
 function scopedOrder(db, user, id, buyerOnly = false) {

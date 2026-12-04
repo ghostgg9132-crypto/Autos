@@ -142,7 +142,6 @@
 
 @media (max-width: 335px) {
   .access .brand-lockup { gap: .45rem; font-size: .9rem; }
-  .access .brand-mark { inline-size: 2rem; block-size: 2rem; }
   .access .theme-picker select { min-width: 5.55rem; }
 }
 

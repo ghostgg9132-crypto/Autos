@@ -238,20 +238,28 @@ test('Correo HTML, recuperación, bienvenida única y cotizaciones con pagos sim
 
     const guestEmail = 'invitado@flota.example';
     const guestRequest = {publicacion_id:rental.publicacion_id,tipo:'arriendo',comuna:'Providencia',
-      desde:day(8),hasta:day(10),tipo_entrega:'retiro_sucursal',email:guestEmail,total:1};
+      desde:day(8),hasta:day(10),tipo_entrega:'entrega_domicilio',calle:'Avenida de Prueba',numero:'124 A',email:guestEmail,total:1};
     await request('/api/mercado/cotizar-invitado',400,{...guestRequest,comuna:'Arica'});
+    await request('/api/mercado/cotizar-invitado',400,{...guestRequest,tipo_entrega:'retiro_sucursal'});
+    await request('/api/mercado/cotizar-invitado',400,{...guestRequest,calle:''});
+    await request('/api/mercado/cotizar-invitado',400,{...guestRequest,numero:''});
     const guest = await (await request('/api/mercado/cotizar-invitado',200,guestRequest)).json();
     assert.equal(guest.correo_enviado,true);
     const guestEmailBody = await forMessage(messages,10);
     assert.match(guestEmailBody,/^To: invitado@flota\.example$/m);
-    assert.match(guestEmailBody,/\$70\.000/);
+    assert.match(guestEmailBody,/\$120\.000/);
+    assert.match(guestEmailBody,/\$50\.000/);
+    assert.match(guestEmailBody,/Avenida de Prueba 124 A/);
     const guestToken = guestEmailBody.match(/#cotizacion=(SA-[\da-f]{24}\.[\w-]{43})/)[1];
     const repeated = await (await request('/api/mercado/cotizar-invitado',200,guestRequest)).json();
     assert.equal(repeated.id,guest.id);
     assert.equal(messages.length,11);
     await request('/api/mercado/oferta-invitado',404,{token:guestToken+'x'});
     const offer = await (await request('/api/mercado/oferta-invitado',200,{token:guestToken})).json();
-    assert.equal(offer.oferta.total,70000);
+    assert.equal(offer.oferta.total,120000);
+    assert.equal(offer.oferta.cargo_entrega,50000);
+    assert.equal(offer.oferta.calle,'Avenida de Prueba');
+    assert.equal(offer.oferta.numero,'124 A');
     assert.ok(!JSON.stringify(offer).includes(guestEmail));
     await request('/api/mercado/confirmar-invitado',400,{token:guestToken,nombre:'Invitado',telefono:'123'});
     await request('/api/mercado/confirmar-invitado',403,{token:guestToken,nombre:'Invitado',telefono:'+56912345678'},newcomer);
@@ -259,7 +267,9 @@ test('Correo HTML, recuperación, bienvenida única y cotizaciones con pagos sim
     const guestOrderResponse = await request('/api/mercado/confirmar-invitado',200,guestConfirmation);
     const guestSession = guestOrderResponse.headers.get('set-cookie').split(';')[0];
     const guestOrder = await guestOrderResponse.json();
-    assert.equal(guestOrder.total,70000);
+    assert.equal(guestOrder.total,120000);
+    assert.equal(guestOrder.unitario,35000);
+    assert.equal(guestOrder.cargo_entrega,50000);
     assert.equal(guestOrder.solicitud_id,guest.id);
     await request('/api/mercado/confirmar-invitado',409,guestConfirmation);
     const guestPath = '/api/mercado/pedidos/'+guestOrder.id;
@@ -267,7 +277,9 @@ test('Correo HTML, recuperación, bienvenida única y cotizaciones con pagos sim
     await request(guestPath+'/pago',200,{proveedor:'flow'},guestSession);
     await request(guestPath+'/simular',200,{resultado:'approved'},guestSession);
     const guestReceipt = await (await request(guestPath+'/comprobante',200,undefined,guestSession)).json();
-    assert.equal(guestReceipt.total,70000);
+    assert.equal(guestReceipt.total,120000);
+    assert.equal(guestReceipt.cargo_entrega,50000);
+    assert.equal(guestReceipt.calle,'Avenida de Prueba');
     assert.match(guestReceipt.folio,/^R-/);
 
     const remaining = await (await request('/api/mercado/catalogo?tipo=venta',200)).json();
@@ -282,6 +294,15 @@ test('Correo HTML, recuperación, bienvenida única y cotizaciones con pagos sim
     const guestSaleReceipt = await (await request(guestSalePath+'/comprobante',200,undefined,guestSession)).json();
     assert.equal(guestSaleReceipt.total,vehicle.precio);
     assert.equal(guestSaleReceipt.tipo,'venta');
+    assert.equal(guestSaleReceipt.cargo_entrega,0);
+
+    await request('/api/mercado/cotizar-invitado',200,{...guestRequest,desde:day(12),hasta:day(14),comuna:'Vitacura',tipo_entrega:'retiro_sucursal'});
+    const pickupEmailBody = await forMessage(messages,12);
+    assert.match(pickupEmailBody,/\$70\.000/);
+    const pickupToken = pickupEmailBody.match(/#cotizacion=(SA-[\da-f]{24}\.[\w-]{43})/)[1];
+    const pickup = await (await request('/api/mercado/oferta-invitado',200,{token:pickupToken})).json();
+    assert.equal(pickup.oferta.cargo_entrega,0);
+    assert.equal(pickup.oferta.calle,'');
   } finally {
     if (app && app.exitCode === null) {
       const closed = once(app, 'close');
