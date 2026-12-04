@@ -47,6 +47,16 @@ test('Empresas: RUT, permisos, asignación y filtros del catálogo',()=>{
   assert.deepEqual(catalog.vehiculos[0].opciones.map(option=>option.id),[ciazGL.id,ciazGLX.id]);
   assert.deepEqual(catalog.vehiculos[0].opciones.map(option=>option.anio),[2016,2018]);
   assert.ok(catalog.vehiculos[0].opciones.every(option=>!Object.hasOwn(option,'patente')));
+  const occupied={...variant,marca:'BMW',modelo:'640i',categoria:'Coupé',anio:2013,tarifa:0,arrendado:true};
+  const bmw=market.saveListing(db,admin,occupied);
+  const overview=market.catalog(db,{tipo:'arriendo',q:'640i'}).vehiculos;
+  assert.equal(overview[0].arrendado,1);
+  assert.equal(overview[0].unidades_disponibles,0);
+  const day=offset=>new Date(Date.now()+offset*86400000).toISOString().slice(0,10);
+  assert.equal(market.catalog(db,{tipo:'arriendo',q:'640i',desde:day(2),hasta:day(4)}).vehiculos.length,0);
+  assert.throws(()=>market.saveListing(db,admin,{...occupied,arrendado:false},bmw.id),/tarifa diaria/);
+  market.saveListing(db,admin,{...occupied,arrendado:false,tarifa:80000},bmw.id);
+  assert.equal(market.catalog(db,{tipo:'arriendo',q:'640i'}).vehiculos[0].unidades_disponibles,1);
   assert.throws(()=>companies.save(db,admin,{...company,vendedor_id:other.id},saved.id),/publicaciones asociadas/);
  } finally {db.close();}
 });

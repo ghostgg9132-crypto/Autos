@@ -223,8 +223,8 @@ function renderCatalog() {
       <div class="card-content">
         <h3>${esc(item.nombre_catalogo || vehicleName(item))}</h3><span class="card-location">${item.unidades_disponibles > 1 ? esc(item.unidades_disponibles) + ' unidades disponibles' : esc(item.anio)}</span>
         <ul class="card-specs" aria-label="Características">${specs(item)}</ul>
-        <div class="card-price"><div><strong class="price-amount">${item.unidades_disponibles > 1 ? 'Desde ' : ''}${price(displayedPrice(item))}</strong>
-          <span class="price-note">${mode === 'arriendo' && item.tarifa_usd ? 'CLP · ' + esc(usd(item.tarifa_usd)) + ' · ' : ''}${mode === 'venta' ? 'total' : '/ día'}</span></div>
+        <div class="card-price"><div>${item.arrendado ? '<strong>Arrendado</strong>' : `<strong class="price-amount">${item.unidades_disponibles > 1 ? 'Desde ' : ''}${price(displayedPrice(item))}</strong>
+          <span class="price-note">${mode === 'arriendo' && item.tarifa_usd ? 'CLP · ' + esc(usd(item.tarifa_usd)) + ' · ' : ''}${mode === 'venta' ? 'total' : '/ día'}</span>`}</div>
           <button type="button" class="btn btn-outline btn-small" data-vehicle="${esc(item.id)}" aria-label="Ver ficha de ${esc(item.nombre_catalogo || vehicleName(item))}">Ver ficha</button></div>
       </div>
     </article>`).join('') : emptyCatalog;
@@ -319,7 +319,8 @@ function details(item, selected) {
       </div></div>
     ${item.venta && item.renta ? `<div class="section-actions"><button class="btn btn-text" type="button" data-detail-mode="${rent ? 'venta' : 'arriendo'}">
     ${rent ? 'Ver precio de compra' : 'Ver precio de arriendo'}</button></div>` : ''}
-    ${bookingForm(item, kind)}`, 'wide');
+    ${item.arrendado ? `<section class="reserve-box"><h3>Arrendado</h3><p>Este vehículo está ocupado. ${item.tarifa ? 'Tarifa diaria ' + price(item.tarifa) + ' CLP.' : 'Tarifa por confirmar.'}</p></section>` : bookingForm(item, kind)}`, 'wide');
+  if (item.arrendado) return;
   $('#vehicleVariant')?.addEventListener('change', event => openVehicle(event.target.value));
   const form = $('#bookingForm');
   form.elements.comuna.required = true;
@@ -870,6 +871,7 @@ async function editListing(item = {}) {
       <label class="wide">Descripción y condiciones<textarea name="descripcion" maxlength="1600" rows="4" placeholder="Ubicación de entrega, equipamiento y condiciones.">${esc(item.descripcion)}</textarea></label>
       <fieldset class="checkboxes wide"><legend>Modalidad de oferta</legend>
         ${checkbox('Arriendo', 'renta', item.renta ?? true)} ${checkbox('Venta', 'venta', item.venta)} ${checkbox(profile.rol === 'admin' ? 'Aprobar y mostrar en el catálogo' : 'Enviar a revisión del administrador', 'publicado', item.revision_pendiente || item.publicado || !item.id)}</fieldset>
+      <div class="wide">${checkbox('Arrendado (ocupado, sin cotizaciones)', 'arrendado', item.arrendado)}</div>
       <label data-rental-price>Tarifa por día (CLP)<input name="tarifa" value="${esc(item.tarifa || '')}" type="number" min="500" max="3000000" step="1"></label>
       <label>Tarifa referencial por día (USD, opcional)<input name="tarifa_usd" value="${esc(item.tarifa_usd || '')}" type="number" min="0" max="100000" step="1"></label>
       <label data-sale-price>Precio de venta (CLP)<input name="precio" value="${esc(item.precio || '')}" type="number" min="1000" max="500000000" step="1"></label>
@@ -884,11 +886,15 @@ async function editListing(item = {}) {
       const on = form.elements[modeField].checked;
       const field = form.querySelector(selector);
       field.hidden = !on;
-      field.querySelector('input').required = on;
+      const priceInput = field.querySelector('input');
+      const pendingRate = modeField === 'renta' && form.elements.arrendado.checked;
+      priceInput.required = on && !pendingRate;
+      if (modeField === 'renta') priceInput.min = pendingRate ? '0' : '500';
       field.querySelector('input').disabled = !on;
     }
   }
   prices();
+  form.elements.arrendado.addEventListener('change',prices);
   const sellerSelect=form.elements.vendedor_id;
   function companyOptions() {
     const seller=Number(sellerSelect?.value || item.vendedor_id || profile.id);
@@ -903,11 +909,11 @@ async function editListing(item = {}) {
     const file = data.archivo_foto;
     const photo = file?.size ? await photoPreview(file) : null;
     delete data.archivo_foto;
-    for (const flag of ['renta', 'venta', 'publicado']) data[flag] = entries.has(flag);
+    for (const flag of ['renta', 'venta', 'publicado', 'arrendado']) data[flag] = entries.has(flag);
     if (!data.venta && !data.renta) throw new Error('Selecciona Arriendo, Venta o ambas modalidades.');
     for (const field of ['tarifa', 'tarifa_usd', 'precio', 'garantia', 'kilometros', 'asientos', 'anio']) data[field] = Number(data[field] || 0);
     if (data.vendedor_id) data.vendedor_id = Number(data.vendedor_id);
-    if (data.renta && data.tarifa <= 0 || data.venta && data.precio <= 0) throw new Error('Ingresa un precio mayor a cero para cada modalidad seleccionada.');
+    if (data.renta && !data.arrendado && data.tarifa <= 0 || data.venta && data.precio <= 0) throw new Error('Ingresa un precio mayor a cero para cada modalidad seleccionada.');
     const endpoint = '/vehiculos' + (item.id ? '/' + encodeURIComponent(item.id) : '');
     const listing = await api(marketPath + endpoint, { method: item.id ? 'PUT' : 'POST', body: data });
     let photoError = '';

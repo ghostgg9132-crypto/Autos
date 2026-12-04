@@ -128,6 +128,9 @@ function init(db) {
   if (!columns.some(column => column.name === 'referencia_tarifa')) {
     db.exec("ALTER TABLE publicaciones ADD COLUMN referencia_tarifa INTEGER NOT NULL DEFAULT 0");
   }
+  if (!db.prepare('PRAGMA table_info(publicaciones)').all().some(column => column.name === 'arrendado')) {
+    db.exec('ALTER TABLE publicaciones ADD COLUMN arrendado INTEGER NOT NULL DEFAULT 0');
+  }
   const orderColumns = new Set(db.prepare('PRAGMA table_info(pedidos_mercado)').all().map(column => column.name));
   if (!orderColumns.has('entrega')) {
     db.exec("ALTER TABLE pedidos_mercado ADD COLUMN entrega TEXT NOT NULL DEFAULT 'pendiente'");
@@ -210,9 +213,10 @@ function saveListing(db, user, b, id) {
   const transmision = option(b.transmision, ['Manual','Automática','Semiautomática','No aplica','Por confirmar'], 'una transmisión');
   const combustible = option(b.combustible, ['Bencina','Gasolina','Diésel','Híbrido','Eléctrico','Gas','No aplica','Por confirmar'], 'el tipo de energía');
   const renta = flag(b.renta), venta = flag(b.venta);
+  const arrendado = renta ? flag(b.arrendado ?? previous?.arrendado) : 0;
   if (!renta && !venta) throw fail(400, 'Elija si ofrecerá el vehículo para arriendo, venta o ambos.');
   const reference = renta ? flag(b.referencia_tarifa ?? previous?.referencia_tarifa) : 0;
-  const tarifa = renta ? number(b.tarifa, 'la tarifa diaria en CLP', 500, 3_000_000) : 0;
+  const tarifa = renta ? number(b.tarifa, 'la tarifa diaria en CLP', arrendado ? 0 : 500, 3_000_000) : 0;
   const usd = renta ? number(b.tarifa_usd ?? previous?.tarifa_usd ?? 0, 'la tarifa informativa en USD', 0, 100_000) : 0;
   const precio = venta ? number(b.precio, 'el precio de venta', 1000, 500_000_000) : 0;
   const garantia = renta ? number(b.garantia ?? 0, 'la garantía', 0, 5_000_000) : 0;
@@ -250,7 +254,7 @@ function saveListing(db, user, b, id) {
         asientos,descripcion,foto_ejemplo,renta,venta,tarifa,tarifa_usd,referencia_tarifa,precio,garantia,kilometros,publicado,creado,actualizado)
         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(vendedor, ...values, now, now).lastInsertRowid);
     }
-    db.prepare('UPDATE publicaciones SET revision_pendiente=? WHERE id=?').run(user.rol === 'editor' ? flag(b.publicado) : 0, id);
+    db.prepare('UPDATE publicaciones SET revision_pendiente=?, arrendado=? WHERE id=?').run(user.rol === 'editor' ? flag(b.publicado) : 0, arrendado, id);
     auth.log(db, user, previous ? 'Editó publicación comercial' : 'Creó publicación comercial', String(id));
     return viewListing(dbListing(db, id), true);
   });
@@ -271,6 +275,7 @@ function dates(from, to) {
 }
 
 function busy(db, id, type, from, to, ignore = '') {
+  if (db.prepare('SELECT arrendado FROM publicaciones WHERE id=?').get(id)?.arrendado) return true;
   return !!db.prepare(`SELECT 1 FROM pedidos_mercado
     WHERE publicacion_id=? AND id<>?
     AND (estado='pagada' OR (estado='reembolsada' AND folio IS NOT NULL) OR (estado IN ('reservada','pago_pendiente','rechazada') AND vence>?))
@@ -291,6 +296,7 @@ function catalog(db, query) {
     if (search && !searchable([row.marca,row.modelo,row.categoria].join(' ')).includes(search)) return false;
     if (query.tipo === 'venta') return row.venta && !busy(db, row.id, 'venta');
     if (query.tipo === 'arriendo' && !row.renta) return false;
+    if (row.arrendado) return !period;
     if (period) return row.renta && !busy(db, row.id, 'arriendo', period.from, period.to);
     if (query.tipo !== 'arriendo') return true;
     const start = today();
@@ -301,14 +307,14 @@ function catalog(db, query) {
   const price = row => query.tipo === 'venta' ? row.precio : row.tarifa;
   for (const row of visible) {
     const { key:family, label } = listingFamily(row);
-    const key = searchable(row.marca).replace(/[^a-z0-9]/g,'') + ':' + family;
+    const key = row.arrendado ? 'arrendado:' + row.id : searchable(row.marca).replace(/[^a-z0-9]/g,'') + ':' + family;
     if (!distinct.has(key)) distinct.set(key,{ rows:[], label });
     distinct.get(key).rows.push(row);
   }
   const grouped = [...distinct.values()].map(({rows,label}) => {
     rows.sort((a,b) => price(a)-price(b) || b.anio-a.anio || a.id-b.id);
     return { ...viewListing(rows[0]), nombre_catalogo:rows.length > 1 && label ? label : '',
-      unidades_disponibles:rows.length, opciones:rows.map(row => ({ id:row.id, modelo:row.modelo, anio:row.anio,
+      unidades_disponibles:rows[0].arrendado ? 0 : rows.length, opciones:rows.map(row => ({ id:row.id, modelo:row.modelo, anio:row.anio,
         empresa:row.empresa_nombre, valor:price(row) })) };
   });
   return { vehiculos: grouped, categorias: categories,

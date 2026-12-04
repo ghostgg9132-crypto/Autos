@@ -18,7 +18,8 @@ function save(db,user,b,id){
  if(user.rol!=='admin')throw fail(403,'Solo el administrador puede crear o modificar empresas.');
  const nombre=typeof b.razon_social==='string'?b.razon_social.trim().replace(/\s+/g,' '):'';
  if(nombre.length<3||nombre.length>140||/[\x00-\x1f\x7f]/.test(nombre))throw fail(400,'Ingrese una razón social de entre 3 y 140 caracteres.');
- const normalRut=rut(b.rut);if(!normalRut)throw fail(400,'Ingrese un RUT válido, incluyendo su dígito verificador.');
+ const normalRut=b.independiente===true && nombre==='Independiente' ? 'independiente' : rut(b.rut);
+ if(!normalRut)throw fail(400,'Ingrese un RUT válido, incluyendo su dígito verificador.');
  const vendedor=Number(b.vendedor_id);
  if(!Number.isSafeInteger(vendedor)||vendedor<1||!db.prepare("SELECT 1 FROM usuarios WHERE id=? AND rol IN ('admin','editor') AND activo=1 AND registro_pendiente=0 AND (email_verificado=1 OR alta_manual=1)").get(vendedor))throw fail(400,'Seleccione un vendedor activo y aprobado.');
  const email=typeof b.email==='string'?b.email.trim().toLowerCase():'';
