@@ -54,6 +54,11 @@
   --tip-bg: var(--surface);
   --font-ui: "Segoe UI", system-ui, sans-serif;
   --font-display: "Bahnschrift", "Aptos Display", var(--font-ui);
+  --backdrop-base: #f4f4ee;
+  --backdrop-blue: #658dab24;
+  --backdrop-amber: #d7a76121;
+  --backdrop-grid: #405e7010;
+  --backdrop-center: #f4f4eeed;
 }
 
 :root[data-theme="dark"] {
@@ -102,6 +107,37 @@
   --shadow: 0 9px 22px #0003;
   --shadow-raised: 0 16px 50px #0007;
   --overlay: #050c09bd;
+  --backdrop-base: #111a29;
+  --backdrop-blue: #335a8747;
+  --backdrop-amber: #94612435;
+  --backdrop-grid: #a9bacc0a;
+  --backdrop-center: #111a29d9;
+}
+
+/* La trama y el trazado decoran el espacio alrededor de las superficies. */
+@media screen and (forced-colors: none) {
+  :root body {
+    background-color: var(--backdrop-base);
+    background-image:
+      linear-gradient(90deg, transparent 2%, var(--backdrop-center) 50%, transparent 98%),
+      url('/mercado/fondo-carretera.webp'),
+      radial-gradient(ellipse at top left, var(--backdrop-blue), transparent 66%),
+      radial-gradient(ellipse at 100% 17%, var(--backdrop-amber), transparent 57%),
+      repeating-linear-gradient(45deg, var(--backdrop-grid) 0 1px, transparent 1px 7px),
+      repeating-linear-gradient(-45deg, var(--backdrop-grid) 0 1px, transparent 1px 7px);
+    background-position: center, center bottom, center, center, center, center;
+    background-size: auto, max(75rem, 100vw) auto, auto, auto, auto, auto;
+    background-repeat: no-repeat;
+    background-attachment: fixed;
+  }
+}
+
+@media screen and (forced-colors: none) and (max-width: 48rem) {
+  :root body {
+    background-position: center, right -8rem top 1rem, center top, center top, center, center;
+    background-size: auto, 54rem auto, 100% 60rem, 100% 60rem, auto, auto;
+    background-attachment: scroll;
+  }
 }
 
 ::selection { background: var(--accent-soft); }
