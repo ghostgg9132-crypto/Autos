@@ -4,7 +4,9 @@ const verificacionHumana = (() => {
 
   function config() {
     if (!configPromise) {
-      configPromise = fetch('/api/publico', { cache: 'no-store' })
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 10000);
+      configPromise = fetch('/api/publico', { cache: 'no-store', signal: controller.signal })
         .then(async (response) => {
           if (!response.ok) throw new Error();
           return response.json();
@@ -12,7 +14,8 @@ const verificacionHumana = (() => {
         .catch(() => {
           configPromise = null;
           throw new Error('No pudimos leer la configuración de acceso. Recargue la página y vuelva a intentarlo.');
-        });
+        })
+        .finally(() => clearTimeout(timer));
     }
     return configPromise;
   }
@@ -43,15 +46,18 @@ const verificacionHumana = (() => {
     return scriptPromise;
   }
 
-  async function token(action, form) {
+  async function token(action, form, mount) {
     const { turnstileSiteKey } = await config();
     if (!turnstileSiteKey) return undefined;
     await load();
     if (!form.isConnected || form.hidden) throw new Error('Abra el formulario y vuelva a intentarlo.');
     const host = document.createElement('div');
     host.className = 'turnstile-widget';
-    const submit = form.querySelector('button[type="submit"]');
-    form.insertBefore(host, submit.closest('.form-actions')?.parentElement || submit);
+    if (mount) mount.append(host);
+    else {
+      const submit = form.querySelector('button[type="submit"]');
+      form.insertBefore(host, submit.closest('.form-actions')?.parentElement || submit);
+    }
     let widget;
     try {
       return await new Promise((resolve, reject) => {

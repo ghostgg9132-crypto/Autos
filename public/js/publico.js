@@ -9,6 +9,11 @@ if (contact) fetch('/api/publico').then((r) => r.json()).then(({ contacto }) => 
 
 if (statusBox) {
   const login = document.querySelector('#loginForm');
+  const loginButton = login.querySelector('button[type=submit]');
+  const loginProgress = document.querySelector('#loginProgress');
+  const loginProgressTitle = document.querySelector('#loginProgressTitle');
+  const loginProgressMessage = document.querySelector('#loginProgressMessage');
+  const loginChallenge = document.querySelector('#loginChallenge');
   const recover = document.querySelector('#recoverForm');
   const register = document.querySelector('#registerForm');
   const confirm = document.querySelector('#confirmForm');
@@ -22,7 +27,7 @@ if (statusBox) {
   let draft = selection ? borradorCotizacion.guardar(selection) : startParams.has('vehiculo') ? null : remembered;
   const activeDraft = () => borradorCotizacion.temporal(draft);
   const confirmActions = { registro: 'confirmar_registro', activar: 'activar', recuperar: 'restablecer', cambiar: 'cambiar', alta_manual: 'alta_manual' };
-  let tipo, token, correoHabilitado;
+  let tipo, token, correoHabilitado, loginRedirectTimer;
 
   const publicErrors = {
     APROBACION_PENDIENTE: ['Pendiente de aprobación del administrador', 'aviso'],
@@ -42,6 +47,24 @@ if (statusBox) {
   }
 
   function clearMessage() { statusBox.hidden = true; }
+
+  function showLoginProgress(heading, detail) {
+    loginProgressTitle.textContent = heading;
+    loginProgressMessage.textContent = detail;
+    if (!loginProgress.open) loginProgress.showModal();
+  }
+
+  function restoreLogin() {
+    clearTimeout(loginRedirectTimer);
+    loginProgress.close();
+    loginButton.disabled = false;
+  }
+
+  loginProgress.addEventListener('cancel', event => event.preventDefault());
+  window.addEventListener('pageshow', event => {
+    if (event.persisted) restoreLogin();
+  });
+
   function changeMode() {
     const fragment = location.hash.slice(1);
     [tipo, token] = fragment.split('=');
@@ -95,23 +118,54 @@ if (statusBox) {
       if (button.disabled) return;
       button.disabled = true;
       clearMessage();
+      const isLogin = form === login;
+      const controller = isLogin ? new AbortController() : null;
+      let responseTimer;
+      let navigating = false;
       try {
         const data = prepare(Object.fromEntries(new FormData(form)));
-        data.turnstileToken = await verificacionHumana.token(typeof action === 'function' ? action(data) : action, form);
+        if (isLogin) showLoginProgress('Verificando el acceso', 'Estamos comprobando la seguridad de la conexión. Espere un momento.');
+        data.turnstileToken = await verificacionHumana.token(typeof action === 'function' ? action(data) : action, form, isLogin ? loginChallenge : undefined);
         if (form.hidden) return;
+        if (isLogin) {
+          showLoginProgress('Iniciando sesión', 'Estamos validando sus datos de acceso.');
+          responseTimer = setTimeout(() => controller.abort(), 20000);
+        }
         const response = await fetch('/api/' + endpoint, {
           method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data),
+          signal: controller?.signal,
         });
-        const result = await response.json().catch(() => ({}));
+        const result = await response.json().catch(error => {
+          if (controller?.signal.aborted) throw error;
+          if (isLogin && response.ok) throw new Error('Recibimos una respuesta inesperada. Vuelva a intentar el ingreso.');
+          return {};
+        });
         if (!response.ok) throw Object.assign(new Error(result.error || 'El servidor no respondió correctamente. Vuelva a intentarlo.'), { codigo: result.codigo });
         form.reset();
         clearMessage();
+        if (isLogin) showLoginProgress('Abriendo el portal', 'Su sesión está lista. Estamos cargando su página de inicio.');
         done(result);
+        if (isLogin) {
+          navigating = true;
+          loginRedirectTimer = setTimeout(() => {
+            restoreLogin();
+            showMessage('No pudimos abrir el portal', 'La sesión se inició, pero la página de destino tardó demasiado en cargar. Vuelva a intentarlo.', 'error', true);
+          }, 25000);
+        }
       } catch (error) {
+        if (isLogin) loginProgress.close();
         if (form.hidden) return;
         const [title, kind] = publicErrors[error.codigo] || [failure, 'error'];
-        showMessage(title, error instanceof TypeError ? 'No pudimos conectar con el portal. Revise su conexión y vuelva a intentarlo.' : error.message, kind, true);
-      } finally { button.disabled = false; }
+        const detail = controller?.signal.aborted ? 'El portal tardó demasiado en responder. Vuelva a pulsar Ingresar para intentarlo de nuevo.' :
+          error instanceof TypeError ? 'No pudimos conectar con el portal. Revise su conexión y vuelva a intentarlo.' : error.message;
+        showMessage(title, detail, kind, true);
+      } finally {
+        clearTimeout(responseTimer);
+        if (!navigating) {
+          if (isLogin && loginProgress.open) loginProgress.close();
+          button.disabled = false;
+        }
+      }
     });
   }
   function afterLogin(response) {

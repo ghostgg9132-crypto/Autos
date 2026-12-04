@@ -8,15 +8,15 @@
   <script src="/js/tema.js"></script>
   <link rel="stylesheet" href="/tema.css?v=3">
   <link rel="stylesheet" href="/portal.css?v=2.0.0">
-  <link rel="stylesheet" href="/acceso.css?v=2.0.0">
+  <link rel="stylesheet" href="/acceso.css?v=3">
   <link rel="stylesheet" href="/contrasena.css?v=2.0.0">
   <link rel="stylesheet" href="/avisos.css">
   <script src="/js/contrasena.js" defer></script>
-  <script src="/js/humano.js?v=2.0.0" defer></script>
+  <script src="/js/humano.js?v=3" defer></script>
   <script src="/js/avisos.js" defer></script>
   <script src="/js/comunas-arriendo.js?v=1" defer></script>
   <script src="/js/borrador-cotizacion.js?v=1" defer></script>
-  <script src="/js/publico.js?v=4" defer></script>
+  <script src="/js/publico.js?v=5" defer></script>
   <link rel="stylesheet" href="/asistente.css?v=2">
   <script src="/js/asistente-guia.js?v=3" defer></script>
   <script src="/js/asistente.js?v=1" defer></script>
@@ -91,5 +91,13 @@
       <a class="access-footer-contact" href="/#contacto">Contacto</a>
     </nav>
   </div></footer>
+  <dialog class="login-progress" id="loginProgress" aria-label="Inicio de sesión en curso" closedby="none">
+    <span class="login-progress-spinner" aria-hidden="true"></span>
+    <div role="status" aria-live="polite" aria-atomic="true">
+      <h2 id="loginProgressTitle" tabindex="-1" autofocus>Verificando el acceso</h2>
+      <p id="loginProgressMessage">Estamos comprobando la seguridad de la conexión. Espere un momento.</p>
+    </div>
+    <div id="loginChallenge"></div>
+  </dialog>
 </body>
 </html>

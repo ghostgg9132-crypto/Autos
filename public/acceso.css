@@ -76,6 +76,44 @@
 .account-links a { padding-block: .15rem; }
 .turnstile-notice { margin-top: .8rem; font-size: .84rem; line-height: 1.4; }
 
+.access:has(.login-progress[open]) { overflow: hidden; }
+
+.login-progress {
+  inline-size: min(26rem, calc(100% - 1.5rem));
+  max-block-size: calc(100% - 1.5rem);
+  overflow: auto;
+  overscroll-behavior: contain;
+  margin: auto;
+  padding: clamp(1rem, 5vw, 2rem);
+  border: 1px solid var(--border);
+  border-radius: var(--surface-radius);
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--shadow-raised);
+  text-align: center;
+}
+
+.login-progress::backdrop { background: var(--overlay); }
+.login-progress h2 { margin-block: .85rem .45rem; font-size: clamp(1.35rem, 5vw, 1.65rem); }
+.login-progress h2:focus { outline: none; }
+.login-progress p { line-height: 1.5; }
+
+.login-progress-spinner {
+  display: inline-block;
+  box-sizing: border-box;
+  inline-size: 2.5rem;
+  block-size: 2.5rem;
+  border: .2rem solid var(--border-strong);
+  border-block-start-color: var(--accent);
+  border-radius: 50%;
+  animation: login-progress-spin .85s linear infinite;
+}
+
+@keyframes login-progress-spin { to { transform: rotate(1turn); } }
+@media (prefers-reduced-motion: reduce) {
+  .login-progress-spinner { animation: none; }
+}
+
 @media (max-height: 700px) {
   .access .site-header .bar { min-block-size: 3.6rem; }
   .account { margin-block: .75rem; }
