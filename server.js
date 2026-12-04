@@ -841,7 +841,7 @@ async function aprobarRegistro(id, rol, actor) {
   db.exec('BEGIN IMMEDIATE');
   let account;
   try {
-    account = db.prepare("UPDATE usuarios SET registro_pendiente = 0, rol = ? WHERE id = ? AND activo = 1 AND rol <> 'admin' AND registro_pendiente = 1 AND (email_verificado = 1 OR alta_manual = 1) AND password_hash <> '' RETURNING email, usuario, email_verificado").get(rol, id);
+    account = db.prepare("UPDATE usuarios SET registro_pendiente = 0, rol = ? WHERE id = ? AND activo = 1 AND rol <> 'admin' AND registro_pendiente = 1 AND (email_verificado = 1 OR alta_manual = 1) AND password_hash <> '' RETURNING usuario").get(rol, id);
     if (!account) throw httpError(409, 'La cuenta está pendiente de completar o ya se procesó. La persona debe elegir su contraseña antes de la aprobación.');
     auth.log(db, actor, 'Aprobó solicitud de acceso', account.usuario + ' (' + auth.ROLES[rol] + ')');
     db.exec('COMMIT');
@@ -849,13 +849,7 @@ async function aprobarRegistro(id, rol, actor) {
     db.exec('ROLLBACK');
     throw error;
   }
-  if (!mail.configured || !account.email_verificado) return { ok: true };
-  let correo_enviado = true;
-  try {
-    await mail.send(account.email, 'Su acceso fue aprobado · Control de Flota',
-      'Ya puede iniciar sesión con su correo y contraseña. Rol asignado: ' + auth.ROLES[rol] + '.\n\n' + configOrigin + '/acceso');
-  } catch { correo_enviado = false; }
-  return { ok: true, correo_enviado };
+  return { ok: true };
 }
 
 function eliminarUsuario(id, user) {
@@ -967,6 +961,13 @@ async function marketApi(req,res,url,user) {
   if (method === 'POST' && route === '/solicitudes') {
     limitar(req,'solicitudes-arriendo',8,60,user.id);
     return send(await market.requestRental(db,user,await json(req)));
+  }
+  const quote = route.match(/^\/solicitudes\/(SA-[a-f0-9]{24})(?:\/(cotizar|confirmar))?$/);
+  if (quote && method === 'GET' && !quote[2]) return send(market.rentalRequests(db,user,quote[1]));
+  if (quote && method === 'POST' && quote[2]) {
+    limitar(req,'acciones-cotizacion',24,10,user.id);
+    const body = await json(req);
+    return send(quote[2] === 'cotizar' ? await market.issueQuote(db,user,quote[1],body) : market.acceptQuote(db,user,quote[1],body));
   }
   if (method === 'POST' && route === '/pedidos') {
     limitar(req,'reservas-mercado',24,10,user.id);
@@ -1156,8 +1157,11 @@ async function rutasPublicas(req, res, url) {
       db.prepare('UPDATE usuarios SET password_hash = ? WHERE id = ?').run(auth.hashPassword(b.password), u.id);
     }
     auth.cerrarSesion(db, req);
-    const cookie = auth.crearSesion(db, u.id);
+    const { cookie, primerAcceso } = auth.crearSesion(db, u.id);
     auth.log(db, u, 'Inició sesión');
+    if (primerAcceso && u.rol !== 'admin' && u.email_verificado && mail.configured && u.email) {
+      void mail.send(u.email, 'bienvenida', { rol:auth.ROLES[u.rol] }).catch(() => {});
+    }
     return send(200, { ok: true, rol: u.rol }, { 'Set-Cookie': cookie });
   }
   if (url.pathname === '/api/logout' && req.method === 'POST') {
@@ -1292,7 +1296,9 @@ const server = http.createServer({ maxHeaderSize: 8192 }, async (req, res) => {
         if (privateAsset) throw httpError(401, 'Sesión no iniciada');
         const order = url.searchParams.get('pedido');
         const companiesTab = url.pathname === '/mi-cuenta' && url.searchParams.get('tab') === 'empresas';
-        const returnQuery = order && /^CF-[a-f0-9]{24}$/.test(order) ? '?pedido=' + order : companiesTab ? '?tab=empresas' : '';
+        const quote = url.searchParams.get('cotizacion');
+        const returnQuery = order && /^CF-[a-f0-9]{24}$/.test(order) ? '?pedido=' + order :
+          /^SA-[a-f0-9]{24}$/.test(quote || '') ? '?cotizacion=' + quote : companiesTab ? '?tab=empresas' : '';
         res.writeHead(302,{ Location:'/acceso' + returnQuery });
         return res.end();
       }

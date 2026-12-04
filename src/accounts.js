@@ -59,14 +59,8 @@ async function sendLink(db, user, kind) {
   const now = Date.now();
   db.prepare('DELETE FROM enlaces_cuenta WHERE expira <= ?').run(now);
   db.prepare('INSERT INTO enlaces_cuenta VALUES (?,?,?,?,?)').run(tokenHash, user.id, kind, user.email, now + ttl[kind]);
-  const verb = { registro: 'Verifique su correo y cree su cuenta', activar: 'Active su cuenta', recuperar: 'Recupere su contraseña', cambiar: 'Confirme el cambio de contraseña' }[kind];
   try {
-    const description = kind === 'registro' ? 'Verifique su correo para completar el registro y enviar su solicitud de acceso.' :
-      verb + ' en el portal Control de Flota. Abra el enlace de un solo uso y elija su contraseña.';
-    await mail.send(user.email, verb + ' · Control de Flota',
-      description + '\n\n' +
-      origin + '/acceso#' + kind + '=' + token + '\n\nEl enlace vence en ' +
-      (['registro','activar'].includes(kind) ? '24 horas' : '30 minutos') + '. Si no reconoce esta solicitud, puede ignorar el correo.');
+    await mail.send(user.email, kind, { url:origin + '/acceso#' + kind + '=' + token });
   } catch (error) {
     db.prepare('DELETE FROM enlaces_cuenta WHERE token_hash = ?').run(tokenHash);
     throw error;
@@ -199,8 +193,7 @@ function complete(db, body) {
   if (token.tipo === 'activar' && token.registro_pendiente) {
     return { mensaje: 'Su correo ya está verificado y su contraseña se guardó. Un administrador debe aprobar su cuenta para que pueda entrar.', codigo: 'APROBACION_PENDIENTE' };
   }
-  void mail.send(token.email, 'Contraseña actualizada · Control de Flota',
-    'La contraseña de su cuenta se actualizó y las sesiones anteriores se cerraron. Si no reconoce esta acción, contacte al administrador.').catch(() => {});
+  void mail.send(token.email, 'actualizada').catch(() => {});
   return { mensaje: token.registro_pendiente ? 'Su contraseña se guardó. Para entrar, todavía debe esperar la aprobación de un administrador.' : 'Contraseña guardada. Ya puede iniciar sesión.' };
 }
 

@@ -84,8 +84,9 @@ function crearSesion(db, usuarioId) {
   const now = Date.now();
   db.prepare('DELETE FROM sesiones WHERE expira < ?').run(now);
   db.prepare('INSERT INTO sesiones (token_hash, usuario_id, expira, ultimo_uso) VALUES (?,?,?,?)').run(sha(token), usuarioId, now + SESION_MS, now);
-  db.prepare("UPDATE usuarios SET ultimo_acceso = datetime('now','localtime') WHERE id = ?").run(usuarioId);
-  return cookie(token, SESION_MS / 1000);
+  const primerAcceso = db.prepare("UPDATE usuarios SET ultimo_acceso = datetime('now','localtime') WHERE id = ? AND ultimo_acceso IS NULL").run(usuarioId).changes === 1;
+  if (!primerAcceso) db.prepare("UPDATE usuarios SET ultimo_acceso = datetime('now','localtime') WHERE id = ?").run(usuarioId);
+  return { cookie:cookie(token, SESION_MS / 1000), primerAcceso };
 }
 function usuarioDeSesion(db, req) {
   const token = cookieFrom(req);

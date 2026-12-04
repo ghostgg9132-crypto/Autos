@@ -1,5 +1,6 @@
 const nodemailer = require('nodemailer');
-const { production, validEmail, emailMode } = require('./config');
+const { production, validEmail, emailMode, origin } = require('./config');
+const { render } = require('./plantillas-correo');
 
 const { SMTP_HOST, SMTP_USER, SMTP_PASS, SMTP_FROM } = process.env;
 const port = Number(process.env.SMTP_PORT || 465);
@@ -14,10 +15,11 @@ const transport = configured && nodemailer.createTransport({
   auth: localCapture ? undefined : { user: SMTP_USER, pass: SMTP_PASS },
   connectionTimeout: 8000, greetingTimeout: 8000, socketTimeout: 12000,
 });
-async function send(to, subject, text) {
+async function send(to, kind, data) {
   if (!transport) throw Object.assign(new Error('El servicio de correo aún no está configurado.'), { status: 503 });
+  const message = render(kind, { ...data, origin, allowLocalPreview:localCapture });
   try {
-    await transport.sendMail({ from: { name: 'Control de Flota', address: SMTP_FROM }, to, subject, text });
+    await transport.sendMail({ from: { name: 'Control de Flota', address: SMTP_FROM }, to, ...message });
   } catch (error) {
     console.error('Error de envío SMTP:', error.code || 'SMTP');
     throw Object.assign(new Error('No se pudo enviar el correo. Intente de nuevo en unos minutos.'), { status: 503 });

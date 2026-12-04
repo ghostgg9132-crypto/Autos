@@ -335,11 +335,9 @@ function aprobarRegistroForm(usuario, alGuardar) {
       ${campo('Rol', '<select name="rol" required><option value="">Seleccione un rol</option>' + opt([['lector', 'Cliente'], ['editor', 'Vendedor']], usuario.alta_manual ? usuario.rol : '') + '</select>', '', 'full')}
       <div class="full"><div class="form-error" role="alert"></div><div class="form-actions"><button type="button" data-close>Cancelar</button><button type="submit" class="btn-primary">Aprobar acceso</button></div></div>
     </form>`, (d) => bindForm(d, async (body) => {
-      const result = await api('/usuarios/' + usuario.id + '/aprobar', { method: 'POST', body });
+      await api('/usuarios/' + usuario.id + '/aprobar', { method: 'POST', body });
       cerrarModal();
-      toast(result.correo_enviado ? 'Acceso aprobado. Se notificó por correo.' : result.correo_enviado === false
-        ? 'El acceso quedó habilitado, pero el correo falló. Avise a la persona por el canal habitual.'
-        : 'Acceso aprobado. Avise a la persona que ya puede entrar.', result.correo_enviado === false ? 'aviso' : 'exito', 'Aprobación de cuenta');
+      toast('Acceso aprobado. Avise a la persona que ya puede entrar.', 'exito', 'Aprobación de cuenta');
       alGuardar();
     }));
 }

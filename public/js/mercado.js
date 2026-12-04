@@ -272,7 +272,7 @@ function bookingForm(item, kind) {
       <label>Devolución<input type="date" name="hasta" min="${esc(market.hoy)}" value="${esc(end)}" lang="es-CL" required></label></div>` : ''}
       ${rent ? `<p>Comuna de entrega: <strong>${esc(commune)}</strong></p><input type="hidden" name="comuna" value="${esc(commune)}">` : ''}
       <div class="quote-summary" id="localQuote" aria-live="polite"></div>
-      ${rent && profile?.rol === 'lector' ? `<div class="editor-grid">
+      ${profile?.rol === 'lector' ? `<div class="editor-grid">
         ${input('Nombre completo','nombre',profile.nombre,'autocomplete="name" minlength="2" maxlength="120" required')}
         ${input('Teléfono','telefono','','type="tel" autocomplete="tel" minlength="8" maxlength="24" required')}
         </div><p>Confirmación por correo a ${esc(profile.email || 'tu correo verificado')}.</p>` : ''}
@@ -280,9 +280,7 @@ function bookingForm(item, kind) {
       <div class="dialog-actions">
         ${!profile ? `<button class="btn btn-primary" type="submit">Iniciar sesión para ${rent ? 'reservar' : 'comprar'}</button>`
           : profile.rol !== 'lector' ? '<p class="form-note">Las reservas y compras se realizan desde una cuenta de Cliente.</p>'
-          : rent ? '<button class="btn btn-primary" type="submit">Solicitar arriendo</button>'
-          : !market.proveedores.length ? '<p class="form-note">El pago en línea no está disponible por el momento.</p>'
-          : '<button class="btn btn-primary" type="submit">Continuar con la compra</button>'}
+          : '<button class="btn btn-primary" type="submit">Solicitar cotización</button>'}
       </div>
     </form></section>`;
 }
@@ -338,24 +336,11 @@ function details(item, selected) {
       location.assign('/acceso?' + next);
       return;
     }
-    if (rent) {
-      const receipt = await post('/solicitudes', { ...Object.fromEntries(data), publicacion_id:item.id });
-      const notice = receipt.duplicada ? 'Ya recibimos esta solicitud.' :
-        receipt.correos_enviados ? 'Enviamos el aviso al cliente y a la empresa.' : 'Guardamos la solicitud. Alguno de los avisos por correo quedó sin enviar.';
-      openModal('Solicitud recibida', `<p>${esc(notice)}</p><p>Folio <strong>${esc(receipt.id)}</strong>. La empresa debe confirmar el arriendo.</p>
-        <div class="dialog-actions"><a class="btn btn-outline" href="/mi-cuenta?tab=solicitudes">Mis solicitudes</a>
-        ${market.proveedores.length && !item.referencia_tarifa ? '<button class="btn btn-primary" type="button" id="continueRentalPayment">Continuar al pago</button>' : ''}
-        ${closeButton}</div>`);
-      $('#continueRentalPayment')?.addEventListener('click', async event => {
-        const button = event.currentTarget;
-        button.disabled = true;
-        try { showCheckout(await post('/pedidos', { publicacion_id:item.id, tipo:kind, desde:start, hasta:end, comuna:data.get('comuna') })); }
-        catch (error) { notify(error.message,'error'); button.disabled = false; }
-      });
-      return;
-    }
-    const order = await post('/pedidos', { publicacion_id: item.id, tipo: kind, ...(rent ? { desde: start, hasta: end } : {}) });
-    showCheckout(order);
+    const receipt = await post('/solicitudes', { ...Object.fromEntries(data), tipo:kind, publicacion_id:item.id });
+    const notice = receipt.duplicada ? 'Ya recibimos esta solicitud.' :
+      receipt.correos_enviados ? 'Enviamos el aviso al cliente y a la empresa.' : 'Guardamos la solicitud. Alguno de los avisos por correo quedó sin enviar.';
+    openModal('Solicitud recibida', `<p>${esc(notice)}</p><p>Folio <strong>${esc(receipt.id)}</strong>. Recibirás el valor final por correo cuando la empresa lo envíe.</p>
+      <div class="dialog-actions"><a class="btn btn-outline" href="/mi-cuenta?tab=solicitudes&amp;cotizacion=${esc(receipt.id)}">Ver solicitud</a>${closeButton}</div>`);
   });
 }
 
@@ -536,17 +521,55 @@ async function viewReceipt(id) {
 
 function tabDefinitions() {
   return sellerRoles.includes(profile?.rol)
-    ? [['publicaciones', profile.rol === 'admin' ? 'Publicaciones' : 'Mis publicaciones'], ['solicitudes','Solicitudes de arriendo'], ['pedidos', 'Pedidos'], ...(profile.rol === 'admin' ? [['empresas','Empresas']] : [])]
-    : [['solicitudes','Mis solicitudes'], ['pedidos', 'Mis pedidos']];
+    ? [['publicaciones', profile.rol === 'admin' ? 'Publicaciones' : 'Mis publicaciones'], ['solicitudes','Cotizaciones'], ['pedidos', 'Pedidos'], ...(profile.rol === 'admin' ? [['empresas','Empresas']] : [])]
+    : [['solicitudes','Mis cotizaciones'], ['pedidos', 'Mis pedidos']];
 }
+
+function quoteState(row) {
+  if (row.pedido_estado === 'pagada') return 'Pagada';
+  if (['vencida','cancelada'].includes(row.pedido_estado)) return 'Requiere nueva cotización';
+  if (row.pedido_id) return 'Con pedido';
+  if (!row.cotizacion_total) return 'Pendiente de cotización';
+  return row.cotizacion_vence > Date.now() ? 'Cotización disponible' : 'Cotización vencida';
+}
+
+const quotePath = id => '/solicitudes/' + encodeURIComponent(id);
 
 function renderRequests(rows) {
   const cards = rows.map(row => `<article class="order-card"><div><h3>${esc(row.vehiculo)}</h3>
-    <p>${esc(row.comuna)} · ${esc(date(row.desde))} a ${esc(date(row.hasta))}</p>
-    <p>Folio ${esc(row.id)}</p>
-    ${profile.rol !== 'lector' ? `<p>${esc(row.nombre)} · ${esc(row.correo)} · ${esc(row.telefono)}</p>` : ''}</div></article>`);
+    <p>${esc(operation(row))} · ${esc(row.comuna)}${row.tipo === 'arriendo' ? ' · ' + esc(date(row.desde)) + ' a ' + esc(date(row.hasta)) : ''}</p>
+    <p><span class="status">${esc(quoteState(row))}</span> ${row.cotizacion_total ? price(row.cotizacion_total) + ' CLP' : ''}</p></div>
+    <div class="order-actions"><button class="btn btn-outline btn-small" type="button" data-quote="${esc(row.id)}">Ver solicitud</button></div></article>`);
   $('#accountContent').innerHTML = accountHeading(tabTitle()) +
-    (cards.length ? '<div class="account-stack">' + cards.join('') + '</div>' : empty('Aún no hay solicitudes de arriendo', 'Las solicitudes registradas aparecerán aquí.'));
+    (cards.length ? '<div class="account-stack">' + cards.join('') + '</div>' : empty('Aún no hay solicitudes', 'Las cotizaciones de arriendo y compra aparecerán aquí.'));
+}
+
+async function showQuote(id) {
+  const row = await get(quotePath(id));
+  const seller = profile.rol !== 'lector';
+  const activeOrder = row.pedido_id && !['vencida','cancelada'].includes(row.pedido_estado);
+  const live = row.cotizacion_total && row.cotizacion_vence > Date.now();
+  const details = `<p>${esc(operation(row))} · ${esc(row.comuna)}</p>
+    ${row.tipo === 'arriendo' ? `<p>Retiro ${esc(date(row.desde))} · Devolución ${esc(date(row.hasta))}</p>` : ''}
+    <p>Folio ${esc(row.id)}</p><p>${esc(quoteState(row))}</p>
+    ${row.cotizacion_total ? `<p><strong>Total ${price(row.cotizacion_total)} CLP</strong></p><p>Vigencia hasta ${esc(timestamp(row.cotizacion_vence))}.</p>` : ''}`;
+  const actions = activeOrder ? `<a class="btn btn-primary" href="/mi-cuenta?pedido=${esc(row.pedido_id)}">Ver pedido</a>` :
+    !seller && live && !row.pedido_id && row.puede_pagar ? '<button class="btn btn-primary" type="submit">Confirmar y elegir medio de pago</button>' : '';
+  const notes = !seller && live && !row.puede_pagar ? '<p class="form-note">Los pagos en línea estarán disponibles cuando se habiliten los medios de pago.</p>' : '';
+  openModal(row.vehiculo, details + `<form id="quoteForm">${seller && !activeOrder ? `<p>${esc(row.nombre)} · ${esc(row.correo)} · ${esc(row.telefono)}</p>
+    ${input('Total de la cotización (CLP)','total',row.cotizacion_total,'type="number" min="1000" max="500000000" step="1" required')}
+    <p class="form-note">El cliente recibirá la cotización por correo, con 48 horas de vigencia.</p>` : notes}
+    ${formMessage}<div class="dialog-actions">${closeButton}${actions}
+    ${seller && !activeOrder ? '<button class="btn btn-primary" type="submit">Enviar cotización</button>' : ''}</div></form>`);
+  const form = $('#quoteForm');
+  if (!form.querySelector('[type=submit]')) return;
+  wrapForm(form, async data => {
+    if (!seller) { showCheckout(await post(quotePath(id) + '/confirmar',{version:row.cotizacion_version})); return; }
+    const result = await post(quotePath(id) + '/cotizar',{total:Number(data.get('total'))});
+    dialog.close();
+    await loadAccount();
+    notify(result.correo_enviado ? 'Cotización enviada por correo.' : 'Cotización guardada. El correo falló; abre la solicitud para enviarla nuevamente.', result.correo_enviado ? 'success' : 'error');
+  });
 }
 
 function tabTitle() { return tabDefinitions().find(([id]) => id === accountTab)?.[1] || 'Pedidos'; }
@@ -798,12 +821,16 @@ async function setupAccount() {
     profile.rol === 'editor' ? 'Publica vehículos y revisa los pedidos de tus clientes.' : 'Revisa tus compras, arriendos y comprobantes.';
   renderAccountButtons();
   const requestedOrder = address.searchParams.get('pedido');
+  const requestedQuote = address.searchParams.get('cotizacion');
   const requestedTab = address.searchParams.get('tab');
   const allowedTab = tabDefinitions().some(([key]) => key === requestedTab);
-  accountTab = requestedOrder ? 'pedidos' : allowedTab ? requestedTab : tabDefinitions()[0][0];
+  accountTab = requestedOrder ? 'pedidos' : requestedQuote ? 'solicitudes' : allowedTab ? requestedTab : tabDefinitions()[0][0];
   $('#accountTabs').innerHTML = tabDefinitions().map(([key, label]) =>
     `<button class="tab-button" type="button" data-account-tab="${esc(key)}">${esc(label)}</button>`).join('');
   await loadAccount();
+  if (requestedQuote) {
+    try { await showQuote(requestedQuote); } catch (error) { accountMessage(error.message); }
+  }
   if (!requestedOrder) return;
   const paymentId = address.searchParams.get('payment_id');
   if (paymentId && paymentId !== 'null') {
@@ -874,7 +901,8 @@ document.addEventListener('click', async event => {
       accountMessage('');
       accountTab = values.accountTab;
       await loadAccount();
-    } else if (values.order) await showOrderById(values.order);
+    } else if (values.quote) await showQuote(values.quote);
+    else if (values.order) await showOrderById(values.order);
     else if (values.orderPay) showCheckout(await get(orderPath(values.orderPay)));
     else if (values.orderCancel) cancelOrder(await get(orderPath(values.orderCancel)));
     else if (values.orderHandoff) confirmHandoff(await get(orderPath(values.orderHandoff)), values.handoff);

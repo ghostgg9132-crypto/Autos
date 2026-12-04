@@ -112,7 +112,9 @@ if (statusBox) {
   function afterLogin(response) {
     const order = returnParams.get('pedido');
     const vehicle = returnParams.get('vehiculo');
+    const quote = returnParams.get('cotizacion');
     if (/^CF-[a-f0-9]{24}$/.test(order || '')) return location.replace('/mi-cuenta?pedido=' + order);
+    if (/^SA-[a-f0-9]{24}$/.test(quote || '')) return location.replace('/mi-cuenta?tab=solicitudes&cotizacion=' + quote);
     if (response.rol === 'lector') {
       const next = new URLSearchParams({ seccion: 'flota' });
       if (/^[1-9]\d{0,14}$/.test(vehicle || '')) {

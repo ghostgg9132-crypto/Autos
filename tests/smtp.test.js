@@ -50,7 +50,7 @@ async function forMessage(messages, index) {
   assert.fail('No llegó el correo de la aplicación al receptor SMTP de prueba.');
 }
 
-test('Recuperación por SMTP: enlace, cambio de clave e invalidación de la sesión anterior', { timeout: 20000 }, async () => {
+test('Correo HTML, recuperación, bienvenida única y cotizaciones con pagos simulados', { timeout: 28000 }, async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'flota-smtp-'));
   const messages = [];
   const sink = receive(messages);
@@ -68,13 +68,13 @@ test('Recuperación por SMTP: enlace, cambio de clave e invalidación de la sesi
     const url = 'http://' + loopback + ':' + port;
     const env = {
       ...process.env, NODE_ENV: 'development', APP_URL: url, APP_DOMAIN: '', HOST: loopback, PORT: String(port),
-      DB_PATH: path.join(dir, 'accounts.db'), TRUST_PROXY: '0', PAYMENT_MODE: 'disabled',
+      DB_PATH: path.join(dir, 'accounts.db'), TRUST_PROXY: '0', PAYMENT_MODE: 'demo',
       TURNSTILE_SITE_KEY: '', TURNSTILE_SECRET_KEY: '', EMAIL_ENABLED: '1', SMTP_LOCAL_CAPTURE: '1',
       SMTP_HOST: loopback, SMTP_PORT: String(sink.address().port), SMTP_FROM: 'acceso@flota.example',
       CONTACT_EMAIL: 'contacto@flota.example'
     };
     const seed = spawnSync(process.execPath, ['-e',
-      'const auth=require("./src/auth"); const db=require("./src/db").open(); auth.initAuth(db); require("./src/accounts").init(db); db.prepare("INSERT INTO usuarios(usuario,nombre,rol,password_hash,email,email_verificado) VALUES(?,?,?,?,?,1)").run("cliente","Cliente","lector",auth.hashPassword(process.argv[1]),process.argv[2]); db.close();',
+      'const auth=require("./src/auth"); const db=require("./src/db").open(); auth.initAuth(db); require("./src/accounts").init(db); db.prepare("INSERT INTO usuarios(usuario,nombre,rol,password_hash,email,email_verificado,ultimo_acceso) VALUES(?,?,?,?,?,1,CURRENT_TIMESTAMP)").run("cliente","Cliente","lector",auth.hashPassword(process.argv[1]),process.argv[2]); db.close();',
       oldPassword, email], { cwd: root, env, encoding: 'utf8', timeout: 6000 });
     assert.equal(seed.status, 0, seed.stderr);
 
@@ -104,7 +104,9 @@ test('Recuperación por SMTP: enlace, cambio de clave e invalidación de la sesi
 
     const delivered = await forMessage(messages, 0);
     assert.match(delivered, /^To: cliente@flota\.example$/m);
-    assert.match(delivered, /vence en 30 minutos/);
+    assert.match(delivered, /vence en 30 minutos/i);
+    assert.match(delivered, /Content-Type: text\/html/);
+    assert.match(delivered, /bgcolor="#045b4f"/);
     const [link] = delivered.match(/http:\/\/[^\s]+\/acceso#recuperar=[\w-]{43}/) || [];
     assert.ok(link, 'El mensaje entregado incluye el enlace de recuperación.');
     const address = new URL(link);
@@ -121,8 +123,16 @@ test('Recuperación por SMTP: enlace, cambio de clave e invalidación de la sesi
     const updated = await forMessage(messages, 1);
     assert.match(updated, /La contraseña de su cuenta se actualizó/);
     const fleet = spawnSync(process.execPath, ['-e',
-      'const db=require("./src/db").open(); const market=require("./src/market"); const admin=Number(db.prepare("INSERT INTO usuarios(usuario,nombre,rol,password_hash,alta_manual) VALUES(?,?,?,?,1)").run("empresa","Empresa","admin","x").lastInsertRowid); market.saveListing(db,{id:admin,rol:"admin"},{marca:"Toyota",modelo:"Yaris",anio:2022,categoria:"Sedán",comuna:"Santiago",transmision:"Manual",combustible:"Bencina",renta:true,tarifa:35000,publicado:true}); db.close();'
-    ], { cwd:root, env, encoding:'utf8', timeout:6000 });
+      `const db=require("./src/db").open();
+       const market=require("./src/market");
+       const auth=require("./src/auth");
+       const id=Number(db.prepare("INSERT INTO usuarios(usuario,nombre,rol,password_hash,alta_manual) VALUES(?,?,?,?,1)")
+         .run("empresa","Empresa","admin",auth.hashPassword(process.argv[1])).lastInsertRowid);
+       const common={marca:"Toyota",anio:2022,categoria:"Sedán",comuna:"Santiago",transmision:"Manual",combustible:"Bencina",publicado:true};
+       market.saveListing(db,{id,rol:"admin"},{...common,modelo:"Yaris",renta:true,referencia_tarifa:true,tarifa:35000});
+       market.saveListing(db,{id,rol:"admin"},{...common,modelo:"Corolla",venta:true,precio:10000000});
+       db.close();`,
+      oldPassword], { cwd:root, env, encoding:'utf8', timeout:6000 });
     assert.equal(fleet.status, 0, fleet.stderr);
     const catalog = await (await request('/api/mercado/catalogo?tipo=arriendo&comuna=Vitacura',200)).json();
     const day = offset => new Date(Date.parse(catalog.hoy + 'T00:00Z') + 86_400_000 * offset).toISOString().slice(0,10);
@@ -139,6 +149,52 @@ test('Recuperación por SMTP: enlace, cambio de clave e invalidación de la sesi
     assert.deepEqual(await (await request('/api/mercado/solicitudes',200,rental,fresh)).json(),{ id:saved.id, duplicada:true });
     assert.equal((await (await request('/api/mercado/solicitudes',200,undefined,fresh)).json())[0].comuna,'Vitacura');
     assert.equal(messages.length, 4);
+
+    const admin = (await request('/api/login',200,{usuario:'empresa',password:oldPassword})).headers.get('set-cookie').split(';')[0];
+    const route = '/api/mercado/solicitudes/' + saved.id;
+    await request(route + '/cotizar',403,{total:40999},fresh);
+    const publishedQuote = await (await request(route + '/cotizar',200,{total:40999},admin)).json();
+    assert.equal(publishedQuote.correo_enviado,true);
+    const quotation = await forMessage(messages,4);
+    assert.match(quotation,/Content-Type: text\/html/);
+    assert.ok(quotation.includes('/mi-cuenta?tab=solicitudes&cotizacion=' + saved.id));
+    const redirect = await fetch(url + '/mi-cuenta?tab=solicitudes&cotizacion=' + saved.id,{redirect:'manual'});
+    assert.equal(redirect.headers.get('location'),'/acceso?cotizacion=' + saved.id);
+    const onSale = await (await request('/api/mercado/catalogo?tipo=venta',200)).json();
+    const sale = await (await request('/api/mercado/solicitudes',200,{ ...rental, publicacion_id:onSale.vehiculos[0].id,
+      tipo:'venta', desde:'', hasta:'' },fresh)).json();
+    const saleScope = '/api/mercado/solicitudes/' + sale.id;
+    assert.equal((await (await request(saleScope,200,undefined,admin)).json()).tipo,'venta');
+    assert.equal(sale.correos_enviados,true);
+    await request(route + '/confirmar',409,{version:0},fresh);
+    const { cotizacion_version:version } = publishedQuote;
+    const confirmed = await (await request(route + '/confirmar',200,{version,total:10},fresh)).json();
+    assert.equal(confirmed.total,40999);
+    assert.equal((await (await request(route + '/confirmar',200,{version},fresh)).json()).id,confirmed.id);
+    const pay = await (await request('/api/mercado/pedidos/' + confirmed.id + '/pago',200,{proveedor:'flow'},fresh)).json();
+    assert.equal(pay.simulado,true);
+    const saleQuote = await (await request(saleScope + '/cotizar',200,{total:9999999},admin)).json();
+    assert.equal(saleQuote.correo_enviado,true);
+    const saleOrder = await (await request(saleScope + '/confirmar',200,{version:saleQuote.cotizacion_version},fresh)).json();
+    assert.equal(saleOrder.total,9999999);
+    assert.equal((await (await request('/api/mercado/pedidos/' + saleOrder.id + '/pago',200,{proveedor:'mercadopago'},fresh)).json()).simulado,true);
+
+    const firstEmail = 'nuevo@flota.example';
+    await request('/api/cuenta/registro',202,{email:firstEmail,perfil:'lector'});
+    const signup = await forMessage(messages,8);
+    assert.match(signup,/^To: nuevo@flota\.example$/m);
+    assert.match(signup,/Content-Type: text\/html/);
+    const firstToken = signup.match(/#registro=([\w-]{43})/)[1];
+    await request('/api/cuenta/confirmar',200,{tipo:'registro',token:firstToken,nombre:'Nuevo cliente',nueva:newPassword,repetir:newPassword});
+    assert.equal(messages.length,9);
+    const newcomer = (await request('/api/login',200,{usuario:firstEmail,password:newPassword})).headers.get('set-cookie').split(';')[0];
+    await request(route,404,undefined,newcomer);
+    const welcome = await forMessage(messages,9);
+    assert.match(welcome,/Bienvenido a Rentacar MMV/);
+    assert.match(welcome,/Content-Type: text\/html/);
+    await request('/api/login',200,{usuario:firstEmail,password:newPassword});
+    await pause(120);
+    assert.equal(messages.length,10);
   } finally {
     if (app && app.exitCode === null) {
       const closed = once(app, 'close');
