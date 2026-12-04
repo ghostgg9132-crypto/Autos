@@ -265,6 +265,7 @@ input::placeholder { color: var(--market-muted); opacity: 1; }
   transform: rotate(45deg);
 }
 .dialog-head .icon-button::after, .market-page .assistant-close::after { transform: rotate(-45deg); }
+.market-page .assistant-close > span { display: none; }
 .dialog-head .icon-button:hover { background: var(--market-tint); }
 .market-page .assistant-close:hover { background: #ffffff1c; }
 .dialog-head .icon-button:focus-visible, .market-page .assistant-close:focus-visible { outline: 2px solid var(--market-focus); outline-offset: -3px; }

@@ -9,7 +9,7 @@
   widget.innerHTML = '<section class="assistant-panel" id="assistantPanel" aria-labelledby="assistantTitle" hidden>' +
     '<header class="assistant-head"><div><h2 id="assistantTitle">Asistente de Control de Flota</h2>' +
     '<p>Catálogo, cotizaciones y acceso a tu cuenta</p></div>' +
-    '<button class="assistant-close" id="assistantClose" type="button" aria-label="Cerrar asistente">×</button></header>' +
+    '<button class="assistant-close" id="assistantClose" type="button" aria-label="Cerrar asistente"><span aria-hidden="true">×</span></button></header>' +
     '<div class="assistant-body"><div class="assistant-conversation" id="assistantConversation" role="log" aria-live="polite" aria-relevant="additions" aria-label="Conversación con el asistente">' +
     '<p class="assistant-message assistant-reply">¡Hola! Pregúntame por un modelo, cómo cotizar o cómo recuperar tu acceso.</p></div>' +
     '<div class="assistant-topics" aria-label="Temas de ayuda">' +
