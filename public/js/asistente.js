@@ -29,6 +29,7 @@
   const launch = widget.querySelector('#assistantLaunch');
   const close = widget.querySelector('#assistantClose');
   const conversation = widget.querySelector('#assistantConversation');
+  const scroller = document.body.classList.contains('market-page') ? conversation.parentElement : conversation;
   const form = widget.querySelector('#assistantForm');
   const input = widget.querySelector('#assistantInput');
   let context = {};
@@ -80,7 +81,11 @@
     }
     conversation.append(message);
     while (conversation.childElementCount > 24) conversation.firstElementChild.remove();
-    conversation.scrollTop = conversation.scrollHeight;
+    if (scroller === conversation) conversation.scrollTop = conversation.scrollHeight;
+    else {
+      const overflow = message.getBoundingClientRect().bottom - scroller.getBoundingClientRect().bottom;
+      if (overflow > 0) scroller.scrollTop += overflow;
+    }
   }
 
   function setOpen(open) {

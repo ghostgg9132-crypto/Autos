@@ -1208,7 +1208,7 @@ const csvRoutes = {
 };
 
 const pages = new Map([['/', '/mercado.html'], ['/mi-cuenta', '/mercado.html'], ['/acceso', '/acceso.html'], ['/app', '/index.html']]);
-const publicAssets = new Set(['/asistente.css', '/js/asistente-guia.js', '/js/asistente.js', '/tema.css', '/js/tema.js', '/portal.css', '/acceso.css', '/avisos.css', '/js/avisos.js', '/contrasena.css', '/js/contrasena.js', '/flota.jpg', '/js/publico.js', '/js/humano.js',
+const publicAssets = new Set(['/asistente.css', '/js/asistente-guia.js', '/js/asistente.js', '/tema.css', '/js/tema.js', '/portal.css', '/acceso.css', '/avisos.css', '/js/avisos.js', '/contrasena.css', '/js/contrasena.js', '/flota.jpg', '/js/publico.js', '/js/humano.js', '/js/calendario-arriendo.js',
   '/mercado.css', '/js/mercado.js', ...['hero','compacto','suv','camioneta','van','electrico','moto'].map(name=>'/mercado/'+name+'.jpg')]);
 const privateAssets = new Set(['/styles.css', '/charts.js', '/js/validacion.js',
   '/js/core.js', '/js/forms.js', '/js/views.js', '/js/main.js']);

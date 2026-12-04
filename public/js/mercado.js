@@ -91,13 +91,16 @@ const accountMessage = text => message($('#accountMessage'), text);
 const formMessage = '<p class="form-message wide" role="alert" data-form-message hidden></p>';
 const closeButton = '<button class="btn btn-outline" type="button" data-dialog-close>Cerrar</button>';
 
-function openModal(title, content) {
-  $('#dialogTitle').textContent = title;
+function openModal(title, content, layout = 'compact') {
+  calendarioArriendo.close();
+  const heading = $('#dialogTitle');
+  dialog.dataset.layout = layout;
+  heading.textContent = title;
   panel.innerHTML = content;
   imgFallback(panel);
   if (!dialog.open) dialog.showModal();
-  dialog.scrollTop = 0;
-  $('#dialogClose').focus({ preventScroll: true });
+  panel.scrollTop = 0;
+  heading.focus({ preventScroll: true });
 }
 
 function wrapForm(form, callback) {
@@ -133,12 +136,35 @@ function setMode(next) {
     field.hidden = mode === 'venta';
     field.querySelector('input').disabled = mode === 'venta';
   }
+  renderDateSummary();
 }
 
 function dateSpan(start, end) {
   if (!start || !end) return 0;
   const span = (Date.parse(end + 'T00:00Z') - Date.parse(start + 'T00:00Z')) / 86400000;
   return Math.max(0, Number.isFinite(span) ? span : 0);
+}
+
+function renderDateSummary() {
+  const summary = $('#searchDuration');
+  const days = dateSpan($('#searchStart').value,$('#searchEnd').value);
+  summary.hidden = mode !== 'arriendo' || !days;
+  summary.textContent = days ? (days === 1 ? '1 día de arriendo' : days + ' días de arriendo') : '';
+}
+
+function dateLimits(form, resetEnd = false) {
+  const start = form.elements.desde;
+  const end = form.elements.hasta;
+  if (!start || !end || !market.hoy) return;
+  const next = calendarioArriendo.addDays;
+  start.min = market.hoy;
+  start.max = next(market.hoy,365);
+  end.min = next(start.value >= market.hoy ? start.value : market.hoy,1);
+  end.max = start.value >= market.hoy ? next(start.value,90) : next(market.hoy,455);
+  if (resetEnd && end.value && (end.value < end.min || end.value > end.max)) {
+    end.value = '';
+    calendarioArriendo.refresh(end);
+  }
 }
 
 function searchKey(value) {
@@ -171,10 +197,7 @@ function renderCatalog() {
   const category = select.value;
   select.innerHTML = '<option value="">Todas las categorías</option>' + valueOptions(market.categorias, category);
   $('#marketCities').innerHTML = valueOptions(market.comunas);
-  if (market.hoy) {
-    $('#searchStart').min = market.hoy;
-    $('#searchEnd').min = market.hoy;
-  }
+  dateLimits($('#searchForm'));
   const order = $('#catalogSort').value;
   const items = market.vehiculos.slice();
   const displayedPrice = item => Number(mode === 'venta' ? item.precio : item.tarifa);
@@ -271,7 +294,7 @@ function details(item, selected) {
   const family = !accountPage && kind === mode && market.vehiculos.find(group => group.opciones?.some(option => option.id === item.id));
   const choices = family?.opciones || [];
   openModal(vehicleName(item), `
-    ${choices.length > 1 ? `<div class="editor-grid"><label>Versión disponible<select id="vehicleVariant">
+    ${choices.length > 1 ? `<div class="vehicle-variant"><label>Versión disponible<select id="vehicleVariant">
       ${valueOptions(choices.map((option,index) => [option.id, [option.modelo,option.anio,option.empresa,price(option.valor), 'Unidad ' + (index+1)].filter(Boolean).join(' · ')]),item.id)}
       </select></label></div>` : ''}
     <div class="detail-grid"><div class="detail-photo"><img data-fallback src="${imageSource(item.foto)}" alt="${esc(vehicleName(item))}"></div>
@@ -283,9 +306,12 @@ function details(item, selected) {
       </div></div>
     ${item.venta && item.renta ? `<div class="section-actions"><button class="btn btn-text" type="button" data-detail-mode="${rent ? 'venta' : 'arriendo'}">
     ${rent ? 'Ver precio de compra' : 'Ver precio de arriendo'}</button></div>` : ''}
-    ${bookingForm(item, kind)}`);
+    ${bookingForm(item, kind)}`, 'wide');
   $('#vehicleVariant')?.addEventListener('change', event => openVehicle(event.target.value));
   const form = $('#bookingForm');
+  calendarioArriendo.enhance(form);
+  dateLimits(form);
+  form.elements.desde?.addEventListener('change', () => { dateLimits(form,true); quote(); });
   function quote() {
     const inputs = new FormData(form);
     const start = inputs.get('desde');
@@ -593,7 +619,7 @@ async function editCompany(item = {}) {
     ${input('Teléfono (opcional)', 'telefono', item.telefono, 'type="tel" maxlength="20"')}
     ${input('Dirección (opcional)', 'direccion', item.direccion, 'maxlength="200"')}
     <fieldset class="checkboxes wide"><legend>Estado</legend>${checkbox('Empresa activa', 'activo', item.activo ?? true)}</fieldset>
-    ${formMessage}<div class="wide dialog-actions">${closeButton}<button class="btn btn-primary" type="submit">Guardar empresa</button></div></form>`);
+    ${formMessage}<div class="wide dialog-actions">${closeButton}<button class="btn btn-primary" type="submit">Guardar empresa</button></div></form>`, 'wide');
   const form = $('#companyForm');
   form.elements.vendedor_id.required = true;
   wrapForm(form, async entries => {
@@ -713,7 +739,7 @@ async function editListing(item = {}) {
       ${input('Km incluidos por día', 'kilometros', item.kilometros ?? 0, 'type="number" min="0" max="3000" step="1"')}
       ${formMessage}
       <div class="wide dialog-actions">${closeButton}<button class="btn btn-primary" type="submit">Guardar publicación</button></div>
-    </form>`);
+    </form>`, 'wide');
   const form = $('#listingForm');
   function prices() {
     for (const [modeField, selector] of [['renta', '[data-rental-price]'], ['venta', '[data-sale-price]']]) {
@@ -795,13 +821,20 @@ async function setupAccount() {
 }
 
 $('#dialogClose').addEventListener('click', () => dialog.close());
-dialog.addEventListener('click', event => { if (event.target === dialog) dialog.close(); });
+dialog.addEventListener('close', () => calendarioArriendo.close());
+let startedOnBackdrop = false;
+dialog.addEventListener('pointerdown', event => { startedOnBackdrop = event.target === dialog; });
+dialog.addEventListener('click', event => {
+  if (startedOnBackdrop && event.target === dialog) dialog.close();
+  startedOnBackdrop = false;
+});
 window.addEventListener('afterprint', () => { $('#printReceipt').hidden = true; });
 $('#searchForm').addEventListener('submit', event => { event.preventDefault(); loadCatalog(true); });
 $('#catalogCategory').addEventListener('change', () => loadCatalog());
 $('#catalogCompany').addEventListener('change', () => loadCatalog());
 $('#catalogSort').addEventListener('change', renderCatalog);
-$('#searchStart').addEventListener('change', () => { $('#searchEnd').min = $('#searchStart').value || market.hoy; });
+$('#searchStart').addEventListener('change', () => { dateLimits($('#searchForm'),true); renderDateSummary(); });
+$('#searchEnd').addEventListener('change',renderDateSummary);
 $('#heroImage').addEventListener('error', event => { event.target.hidden = true; }, { once: true });
 if ($('#heroImage').complete && !$('#heroImage').naturalWidth) $('#heroImage').hidden = true;
 
@@ -825,6 +858,11 @@ document.addEventListener('click', async event => {
       await loadCatalog();
     } else if (values.clearSearch !== undefined) {
       $('#searchForm').reset();
+      for (const control of [$('#searchStart'),$('#searchEnd')]) {
+        control.value = '';
+        calendarioArriendo.refresh(control);
+      }
+      dateLimits($('#searchForm'));
       $('#catalogCategory').value = '';
       $('#catalogCompany').value = '';
       setMode(mode);
@@ -885,6 +923,8 @@ async function init() {
     $('#searchEnd').value = address.searchParams.get('hasta') || '';
     $('#searchCity').value = address.searchParams.get('comuna') || '';
   }
+  calendarioArriendo.enhance($('#searchForm'));
+  renderDateSummary();
   if (!accountPage) {
     for (const selector of ['.market-hero', '#nosotros', '.company-values', '.service-overview', '.purpose-band', '#como-funciona', '#preguntas', '.closing-section']) {
       document.querySelector(selector).hidden = fleetPage;
