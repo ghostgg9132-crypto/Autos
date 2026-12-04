@@ -1,16 +1,50 @@
 # Tarifas del catálogo y puesta en marcha de pagos
 
-Las tarifas de arriendo se editan desde Mi cuenta → Publicaciones. El campo CLP define el monto por día. El campo USD es informativo y se puede editar por separado. Mientras una tarifa esté marcada como referencial, el cliente puede calcular un estimado y cotizar, y el servidor bloquea la reserva con ese valor. Quite la marca al confirmar el valor definitivo en CLP.
+Las tarifas de arriendo se editan desde Mi cuenta → Publicaciones. El campo CLP define el monto estimado por día. El campo USD es informativo y se puede editar por separado. El cliente solicita una cotización desde la ficha. El vendedor o administrador emite la oferta final y el cliente debe confirmarla desde su cuenta antes de iniciar el pago.
 
 Las tarifas originales del folleto se usan en RAV4, Seltos, ML 350, Cayenne y Explorer. Para el resto se usan estimaciones de mercado por categoría, no cotizaciones para cada patente. Se contrastaron las clases ofrecidas por [Mitta](https://mitta.cl/rent-a-car-personas/), los [furgones de Chilean Rent-A-Car](https://www.chileanrentacar.cl/arriendo-de-furgones/), las [flotas premium](https://premiumrental.cl/) y las [motos de Motorent Chile](https://motorentchile.cl/flota). Las equivalencias iniciales emplean el [dólar observado del Banco Central](https://si3.bcentral.cl/Bdemovil/bde/indicadoresdiarios), CLP 1.024,61 por US$ 1 al 03/12/2026. Se almacenan por separado y no cambian automáticamente.
 
 Los archivos de imágenes llevan créditos en el catálogo y en `src/fleet-reference/fuentes-imagenes.json`. Las patentes y los datos de motores permanecen en el ámbito de administración.
 
-## Integración de pagos
+## Configurar las credenciales
 
-1. Mantenga los pagos públicos desactivados mientras prepara un entorno HTTPS de prueba y una cuenta de cliente con correo válido.
-2. Configure `PAYMENT_MODE=sandbox` y las credenciales de prueba privadas de cada pasarela. Para Mercado Pago use `MERCADOPAGO_ACCESS_TOKEN` y `MERCADOPAGO_WEBHOOK_SECRET`. Para Flow use `FLOW_API_KEY` y `FLOW_SECRET_KEY`.
-3. Mercado Pago Checkout Pro recibe notificaciones en `/pagos/mercadopago`. Use el evento Pagos. Flow recibe la URL de confirmación `/pagos/flow` y la de retorno `/pagos/flow/retorno` al solicitar el pago. El monto enviado a los dos proveedores se expresa en CLP.
-4. Pruebe un pago aprobado y uno rechazado por proveedor, la recepción de la notificación firmada, la actualización del estado en Mis pedidos y el comprobante. Después cambie al entorno productivo y guarde sus credenciales únicamente en el servidor.
+En Hostinger, abra la VPS → **Consola web**. Para `rentacarmmv.tech`, las claves quedan en `/opt/flota/.env`. El asistente solicita cada dato sin mostrarlo en pantalla y aplica la configuración al servicio.
 
-Documentación de [Mercado Pago Checkout Pro](https://www.mercadopago.cl/developers/es/docs/checkout-pro-preferences/overview) y [Flow](https://developers.flow.cl/api).
+```bash
+cd /opt/flota
+bash despliegue/configurar-pagos.sh sandbox
+```
+
+Haga la prueba en un portal piloto HTTPS con base, usuarios y bandejas de prueba. Deje el portal público en `disabled` mientras completa el piloto. Al ejecutar el asistente en el piloto, use las claves de prueba de cada cuenta.
+
+| Servicio | Campo solicitado | Dónde obtenerlo |
+| --- | --- | --- |
+| Mercado Pago | Access Token | **Tus integraciones** → aplicación Checkout Pro → **Credenciales de prueba** |
+| Mercado Pago | Clave secreta de Webhooks | En la misma aplicación, **Webhooks** → **Configurar notificación** → entorno correspondiente → **Clave secreta** |
+| Flow | ApiKey y SecretKey | **Mis datos** en la cuenta de Flow del entorno correspondiente |
+
+Las credenciales de pruebas se guardan como `MERCADOPAGO_TEST_ACCESS_TOKEN`, `MERCADOPAGO_TEST_WEBHOOK_SECRET`, `FLOW_SANDBOX_API_KEY` y `FLOW_SANDBOX_SECRET_KEY`. En producción se usan `MERCADOPAGO_ACCESS_TOKEN`, `MERCADOPAGO_WEBHOOK_SECRET`, `FLOW_API_KEY` y `FLOW_SECRET_KEY`. Tanto el Access Token de prueba actual como el productivo de Mercado Pago pueden comenzar con `APP_USR`. Confirme el entorno **Prueba** o **Producción** en el panel antes de copiarlo. [Credenciales de Mercado Pago](https://www.mercadopago.cl/developers/es/docs/checkout-bricks/additional-content/your-integrations/credentials).
+
+Configure el evento **Pagos** de Mercado Pago con `https://<dominio-del-entorno>/pagos/mercadopago`. El portal indica a Flow las rutas `/pagos/flow` para confirmación y `/pagos/flow/retorno` para volver al sitio. Use el dominio público del entorno probado. Pegue las claves solo en la consola. [Credenciales y medios de prueba de Mercado Pago](https://www.mercadopago.cl/developers/es/docs/checkout-pro-preferences/integration-test/test-purchases) · [Webhooks de Mercado Pago](https://www.mercadopago.cl/developers/es/docs/checkout-pro-preferences/payment-notifications) · [Credenciales de Flow Sandbox](https://developers.flow.cl/docs/intro).
+
+## Prueba desde el correo hasta el comprobante
+
+1. Con un cliente de prueba verificado, solicite una cotización de compra o arriendo. Compruebe que el enlace del correo conserva el folio al pasar por el inicio de sesión. Revise total CLP, modalidad, extras y garantía separada.
+2. Emita la cotización desde una cuenta de vendedor de la empresa correspondiente o una cuenta de administración. Confirme que otro cliente y un vendedor de otra empresa no puedan abrirla ni modificarla. Revise que una solicitud pendiente o una oferta vencida no permitan iniciar un pago.
+3. Acepte la oferta y compruebe que se muestre el mismo importe en la pasarela. Con usuarios y medios de prueba, complete un pago aprobado y otro rechazado en cada pasarela. Compruebe la notificación del proveedor, el estado en **Mis pedidos** y el comprobante del pago aprobado. Registre los folios y el estado recibido, sin guardar credenciales, enlaces de activación ni datos de pago.
+4. En Flow, elija el medio de pago y deje vencer la reserva antes de completar la operación. Verifique que expire la orden aunque el medio ya se haya elegido. En Mercado Pago repita el caso con la preferencia vencida. Si el proveedor reporta una aprobación posterior, el cliente debe ver el pedido en revisión y soporte debe poder identificarlo. Verifique que una segunda reserva, tomada después del vencimiento de la primera, siga intacta. Repita la notificación y compruebe que no duplique el pedido ni el comprobante. [Vigencia de preferencias de Mercado Pago](https://www.mercadopago.cl/developers/es/docs/checkout-pro-preferences/additional-settings/term-of-preference) · [Vigencia de órdenes de Flow](https://developers.flow.cl/docs/tutorial-basics/create-order).
+5. Restaure el SMTP tras simular una caída del destinatario de empresa. Verifique el reintento del aviso faltante y que se mantenga el mismo folio, sin reenviar el correo ya entregado al cliente. La cola intenta de nuevo a los 30 segundos, dos minutos y diez minutos tras cada fallo. Cuando se agotan los intentos, el administrador puede reenviar solo el aviso fallido hasta dos veces.
+6. Revise una notificación y un enlace de un solo uso en cuentas de prueba de Gmail y Outlook. Compruebe la versión HTML, el respaldo de texto y que el dominio del remitente autentique con DKIM y DMARC. Abra **Mostrar original** en Gmail o **Ver → Detalles del mensaje** en Outlook. Compruebe que el enlace abre el dominio esperado y se invalida tras utilizarlo. [Gmail](https://support.google.com/mail/answer/29436?hl=es) · [Outlook](https://support.microsoft.com/es-es/outlook/view-internet-message-headers-in-outlook) · [Autenticación de dominios en Brevo](https://help.brevo.com/hc/es/articles/12163873383186-Autenticar-el-dominio-con-Brevo-c%C3%B3digo-Brevo-DKIM-DMARC).
+
+El administrador de Rentacar MMV se encarga de revisar alertas por aprobación vencida, doble pago, reembolso y correo fallido. Debe contrastar el folio del pedido y la referencia de la pasarela con los movimientos del proveedor antes de cerrar la alerta. Para un reembolso, use la cuenta de comercio del proveedor y concilie el resultado con el pedido. Revise movimientos pendientes antes de cambiar de ambiente o desactivar las pasarelas. [Ayuda de Flow](https://developers.flow.cl/api) · [Consulta de pagos de Mercado Pago](https://www.mercadopago.cl/developers/es/reference/online-payments/checkout-pro/search-payments/get).
+
+## Activar en rentacarmmv.tech después del piloto
+
+Tras validar los casos anteriores con las cuentas de prueba reales de ambas pasarelas, ejecute el asistente en la VPS del sitio público con las claves de producción y confirme el cambio en la consola.
+
+```bash
+cd /opt/flota
+bash despliegue/configurar-pagos.sh live
+```
+
+El comando `bash despliegue/configurar-pagos.sh disabled` deja de abrir cobros desde el portal y conserva los datos de configuración de ambas pasarelas. Revise en el panel del proveedor las transacciones iniciadas antes de deshabilitarlo.

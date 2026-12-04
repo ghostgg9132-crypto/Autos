@@ -128,9 +128,16 @@ test('Correo HTML, recuperación, bienvenida única y cotizaciones con pagos sim
        const auth=require("./src/auth");
        const id=Number(db.prepare("INSERT INTO usuarios(usuario,nombre,rol,password_hash,alta_manual) VALUES(?,?,?,?,1)")
          .run("empresa","Empresa","admin",auth.hashPassword(process.argv[1])).lastInsertRowid);
+       const companies=require("./src/companies");
+       const create=db.prepare("INSERT INTO usuarios(usuario,nombre,rol,password_hash,alta_manual) VALUES(?,?,'editor',?,1)");
+       const rentSeller=Number(create.run("arriendo","Vendedor Uno",auth.hashPassword(process.argv[1])).lastInsertRowid);
+       const saleSeller=Number(create.run("venta","Vendedor Dos",auth.hashPassword(process.argv[1])).lastInsertRowid);
+       const admin={id,rol:"admin"};
+       const rentCompany=companies.save(db,admin,{razon_social:"Empresa de arriendo",rut:"77269259-5",vendedor_id:rentSeller,email:"contacto@flota.example"});
+       const saleCompany=companies.save(db,admin,{razon_social:"Empresa de venta",rut:"77952125-7",vendedor_id:saleSeller,email:"ventas@flota.example"});
        const common={marca:"Toyota",anio:2022,categoria:"Sedán",comuna:"Santiago",transmision:"Manual",combustible:"Bencina",publicado:true};
-       market.saveListing(db,{id,rol:"admin"},{...common,modelo:"Yaris",renta:true,referencia_tarifa:true,tarifa:35000});
-       market.saveListing(db,{id,rol:"admin"},{...common,modelo:"Corolla",venta:true,precio:10000000});
+       market.saveListing(db,admin,{...common,vendedor_id:rentSeller,empresa_id:rentCompany.id,modelo:"Yaris",renta:true,referencia_tarifa:true,tarifa:35000});
+       market.saveListing(db,admin,{...common,vendedor_id:saleSeller,empresa_id:saleCompany.id,modelo:"Corolla",venta:true,precio:10000000});
        db.close();`,
       oldPassword], { cwd:root, env, encoding:'utf8', timeout:6000 });
     assert.equal(fleet.status, 0, fleet.stderr);
@@ -141,6 +148,7 @@ test('Correo HTML, recuperación, bienvenida única y cotizaciones con pagos sim
     await request('/api/mercado/solicitudes',401,rental);
     const fresh = (await request('/api/login',200,{usuario:email,password:newPassword})).headers.get('set-cookie').split(';')[0];
     await request('/api/mercado/solicitudes',400,{ ...rental, telefono:'invalido' },fresh);
+    await request('/api/mercado/solicitudes',400,{ ...rental, comuna:'Puerto Montt' },fresh);
     const saved = await (await request('/api/mercado/solicitudes',200,rental,fresh)).json();
     assert.equal(saved.correos_enviados,true);
     const notices = await Promise.all([forMessage(messages,2),forMessage(messages,3)]);
@@ -151,12 +159,20 @@ test('Correo HTML, recuperación, bienvenida única y cotizaciones con pagos sim
     assert.equal(messages.length, 4);
 
     const admin = (await request('/api/login',200,{usuario:'empresa',password:oldPassword})).headers.get('set-cookie').split(';')[0];
+    const rentSeller = (await request('/api/login',200,{usuario:'arriendo',password:oldPassword})).headers.get('set-cookie').split(';')[0];
+    const saleSeller = (await request('/api/login',200,{usuario:'venta',password:oldPassword})).headers.get('set-cookie').split(';')[0];
     const route = '/api/mercado/solicitudes/' + saved.id;
+    await request(route + '/confirmar',409,{version:0},fresh);
+    await request(route,404,undefined,saleSeller);
+    await request(route + '/cotizar',404,{total:40999},saleSeller);
+    await request('/api/mercado/solicitudes',200,undefined,rentSeller);
     await request(route + '/cotizar',403,{total:40999},fresh);
-    const publishedQuote = await (await request(route + '/cotizar',200,{total:40999},admin)).json();
+    const publishedQuote = await (await request(route + '/cotizar',200,{total:40999,tipo_entrega:'entrega_domicilio',
+      extras:'Silla de seguridad',extras_total:3999,garantia:50000},rentSeller)).json();
     assert.equal(publishedQuote.correo_enviado,true);
     const quotation = await forMessage(messages,4);
     assert.match(quotation,/Content-Type: text\/html/);
+    assert.match(quotation,/Silla de seguridad/);
     assert.ok(quotation.includes('/mi-cuenta?tab=solicitudes&cotizacion=' + saved.id));
     const redirect = await fetch(url + '/mi-cuenta?tab=solicitudes&cotizacion=' + saved.id,{redirect:'manual'});
     assert.equal(redirect.headers.get('location'),'/acceso?cotizacion=' + saved.id);
@@ -170,22 +186,44 @@ test('Correo HTML, recuperación, bienvenida única y cotizaciones con pagos sim
     const { cotizacion_version:version } = publishedQuote;
     const confirmed = await (await request(route + '/confirmar',200,{version,total:10},fresh)).json();
     assert.equal(confirmed.total,40999);
+    assert.equal(confirmed.garantia,50000);
+    assert.equal(confirmed.solicitud_id,saved.id);
+    assert.equal(confirmed.oferta_id,publishedQuote.oferta.id);
+    assert.equal(confirmed.tipo_entrega,'entrega_domicilio');
+    assert.equal(confirmed.extras_total,3999);
     assert.equal((await (await request(route + '/confirmar',200,{version},fresh)).json()).id,confirmed.id);
     const pay = await (await request('/api/mercado/pedidos/' + confirmed.id + '/pago',200,{proveedor:'flow'},fresh)).json();
     assert.equal(pay.simulado,true);
-    const saleQuote = await (await request(saleScope + '/cotizar',200,{total:9999999},admin)).json();
+    await request('/api/mercado/pedidos/' + confirmed.id + '/simular',200,{resultado:'approved'},fresh);
+    const receipt = await (await request('/api/mercado/pedidos/' + confirmed.id + '/comprobante',200,undefined,fresh)).json();
+    assert.equal(receipt.total,40999);
+    assert.equal(receipt.oferta_id,publishedQuote.oferta.id);
+    assert.ok(receipt.folio);
+    await request(saleScope,404,undefined,rentSeller);
+    const saleQuote = await (await request(saleScope + '/cotizar',200,{total:9999999},saleSeller)).json();
     assert.equal(saleQuote.correo_enviado,true);
     const saleOrder = await (await request(saleScope + '/confirmar',200,{version:saleQuote.cotizacion_version},fresh)).json();
     assert.equal(saleOrder.total,9999999);
     assert.equal((await (await request('/api/mercado/pedidos/' + saleOrder.id + '/pago',200,{proveedor:'mercadopago'},fresh)).json()).simulado,true);
+    await request('/api/mercado/pedidos/' + saleOrder.id + '/simular',200,{resultado:'approved'},fresh);
+    const saleReceipt = await (await request('/api/mercado/pedidos/' + saleOrder.id + '/comprobante',200,undefined,fresh)).json();
+    assert.equal(saleReceipt.total,9999999);
 
     const firstEmail = 'nuevo@flota.example';
-    await request('/api/cuenta/registro',202,{email:firstEmail,perfil:'lector'});
+    const draft = { vehiculo:String(rental.publicacion_id),tipo:'arriendo',comuna:'Vitacura',desde:day(3),hasta:day(5),tipo_entrega:'entrega_domicilio' };
+    await request('/api/cuenta/registro',400,{email:firstEmail,perfil:'editor'});
+    await request('/api/cuenta/registro',202,{email:firstEmail,perfil:'lector',borrador:{...draft,telefono:rental.telefono}});
     const signup = await forMessage(messages,8);
     assert.match(signup,/^To: nuevo@flota\.example$/m);
     assert.match(signup,/Content-Type: text\/html/);
+    assert.doesNotMatch(signup,/Vitacura|56912345678/);
     const firstToken = signup.match(/#registro=([\w-]{43})/)[1];
-    await request('/api/cuenta/confirmar',200,{tipo:'registro',token:firstToken,nombre:'Nuevo cliente',nueva:newPassword,repetir:newPassword});
+    const activation = {tipo:'registro',token:firstToken,nombre:'Nuevo cliente',nueva:newPassword,repetir:newPassword};
+    const { borrador:restored } = await (await request('/api/cuenta/confirmar',200,activation)).json();
+    const { expira,...selection } = restored;
+    assert.deepEqual(selection,draft);
+    assert.ok(expira > Date.now() && expira <= Date.now() + 86_400_000);
+    await request('/api/cuenta/confirmar',400,activation);
     assert.equal(messages.length,9);
     const newcomer = (await request('/api/login',200,{usuario:firstEmail,password:newPassword})).headers.get('set-cookie').split(';')[0];
     await request(route,404,undefined,newcomer);

@@ -15,6 +15,12 @@ if (statusBox) {
   const title = document.querySelector('#accessTitle');
   const description = document.querySelector('#accessDescription');
   const registerName = document.querySelector('#registerName');
+  const draftNotice = document.querySelector('#quoteDraftNotice');
+  const startParams = new URLSearchParams(location.search);
+  const remembered = borradorCotizacion.leer();
+  const selection = borradorCotizacion.desdeParametros(startParams);
+  let draft = selection ? borradorCotizacion.guardar(selection) : startParams.has('vehiculo') ? null : remembered;
+  const activeDraft = () => borradorCotizacion.temporal(draft);
   const confirmActions = { registro: 'confirmar_registro', activar: 'activar', recuperar: 'restablecer', cambiar: 'cambiar', alta_manual: 'alta_manual' };
   let tipo, token, correoHabilitado;
 
@@ -45,6 +51,7 @@ if (statusBox) {
 
     const registering = correoHabilitado && !confirming && fragment === 'registrar';
     const completingRegistration = confirming && tipo === 'registro';
+    draftNotice.hidden = !activeDraft() || recovering || (confirming && !completingRegistration);
     login.hidden = recovering || confirming || registering;
     recover.hidden = !recovering;
     register.hidden = !registering;
@@ -61,7 +68,7 @@ if (statusBox) {
       description.textContent = completingRegistration ? 'Ingrese su nombre y cree una contraseña de al menos 12 caracteres.' : 'Cree una contraseña de al menos 12 caracteres.';
     } else if (registering) {
       title.textContent = 'Crear cuenta';
-      description.textContent = 'Verifique su correo para completar el registro e iniciar sesión.';
+      description.textContent = 'Verifique su correo para crear su cuenta de cliente e iniciar sesión.';
     } else if (recovering) {
       title.textContent = 'Recuperar contraseña';
       description.textContent = 'Le enviaremos un enlace al correo asociado a su cuenta.';
@@ -76,7 +83,6 @@ if (statusBox) {
     if (correoHabilitado === false && !confirming && ['registrar', 'recuperar'].includes(fragment)) {
       showMessage('Solicite un enlace al administrador', 'El administrador gestiona la creación de cuentas y la recuperación del acceso.', 'aviso');
     }
-    if (confirming) history.replaceState(null, '', '/acceso');
   }
   function submit(form, endpoint, action, prepare, done, failure) {
     form.addEventListener('invalid', (event) => {
@@ -108,31 +114,35 @@ if (statusBox) {
       } finally { button.disabled = false; }
     });
   }
-  const returnParams = new URLSearchParams(location.search);
   function afterLogin(response) {
+    const returnParams = new URLSearchParams(location.search);
     const order = returnParams.get('pedido');
-    const vehicle = returnParams.get('vehiculo');
     const quote = returnParams.get('cotizacion');
     if (/^CF-[a-f0-9]{24}$/.test(order || '')) return location.replace('/mi-cuenta?pedido=' + order);
     if (/^SA-[a-f0-9]{24}$/.test(quote || '')) return location.replace('/mi-cuenta?tab=solicitudes&cotizacion=' + quote);
     if (response.rol === 'lector') {
-      const next = new URLSearchParams({ seccion: 'flota' });
-      if (/^[1-9]\d{0,14}$/.test(vehicle || '')) {
-        for (const field of ['vehiculo','tipo','desde','hasta','comuna']) {
-          if (returnParams.has(field)) next.set(field, returnParams.get(field));
-        }
-      }
+      const selection = activeDraft();
+      const next = borradorCotizacion.parametros(selection,true);
+      next.set('seccion','flota');
+      if (selection) next.set('retomar','1');
       return location.replace('/?' + next);
     }
     location.replace('/mi-cuenta' + (returnParams.get('tab') === 'empresas' ? '?tab=empresas' : ''));
   }
   submit(login, 'login', 'entrar', (data) => data, afterLogin, 'No se pudo iniciar sesión');
   submit(recover, 'cuenta/recuperar', 'recuperar', (data) => data, (response) => showMessage('Revise su correo', response.mensaje, 'info', true), 'No se pudo solicitar la recuperación');
-  submit(register, 'cuenta/registro', 'registro', (data) => data, (response) => showMessage('Revise su correo', response.mensaje, 'info', true), 'No se pudo iniciar el registro');
+  submit(register, 'cuenta/registro', 'registro', data => ({ ...data, borrador:activeDraft() }), (response) => showMessage('Revise su correo', response.mensaje, 'info', true), 'No se pudo iniciar el registro');
   submit(confirm, 'cuenta/confirmar', (data) => confirmActions[data.tipo], (data) => {
     if (data.nueva !== data.repetir) throw new Error('Las contraseñas no coinciden.');
     return { ...data, tipo, token };
   }, (response) => {
+    if (response.borrador) {
+      draft = borradorCotizacion.guardar(response.borrador);
+      const query = borradorCotizacion.parametros(draft,true).toString();
+      history.replaceState(null,'','/acceso' + (query ? '?' + query : ''));
+    } else {
+      history.replaceState(null,'','/acceso' + location.search);
+    }
     changeMode();
     if (response.codigo === 'APROBACION_PENDIENTE') showMessage(pendingTitle, response.mensaje, 'aviso', true);
     else showMessage('Contraseña guardada', response.mensaje, 'exito', true);

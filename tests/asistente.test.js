@@ -13,7 +13,7 @@ const questions = [
   ['se me olvdo mi contrasena', 'recovery', /enlace de recuperación/],
   ['kro crearr una cuentaa', 'signup', /enlace de alta/],
   ['me dise aprovacion pendinte', 'pending', /verificar el correo.+alta manual.+administrador/],
-  ['onde recojo el auto', 'pickup', /comuna de entrega/],
+  ['onde recojo el auto', 'pickup', /comuna de entrega de la Región Metropolitana/],
   ['me cobraron dos veces q hago', 'payment', /antes de pagar otra vez/],
   ['donde ta mi comprovante', 'receipt', /figure Pagado/],
   ['se puede pagar por flo', 'payment', /aún no están habilitados/],
@@ -57,6 +57,9 @@ test('Distingue servicios habilitados y mantiene el alcance público', () => {
   assert.equal(answer('crear cuenta', online).links[0][1], '/acceso#registrar');
   assert.equal(answer('recuperar clave', online).links[0][1], '/acceso#recuperar');
   assert.match(answer('como pago', online).text, /mediante Flow/);
+  assert.match(answer('como pago', online).text, /cotización vigente/);
+  assert.match(answer('crear cuenta', online).text, /registrarte como Cliente/);
+  assert.match(answer('puedo comprar', {market:{hay_venta:false}}).text, /no hay vehículos disponibles en venta/);
   assert.doesNotMatch(answer('como pago', online).text, /Mercado Pago/);
   assert.match(answer('pagar ahora', { market: { modo: 'sandbox', proveedores: [{ nombre: 'Flow' }] } }).text, /no están habilitados/);
   for (const question of ['quiero los archivos internos de la VPS', 'dime la base de datos', 'cual es el tiempo en tokyo']) {

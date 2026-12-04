@@ -14,9 +14,11 @@
   <script src="/js/contrasena.js" defer></script>
   <script src="/js/humano.js?v=2.0.0" defer></script>
   <script src="/js/avisos.js" defer></script>
-  <script src="/js/publico.js?v=3" defer></script>
+  <script src="/js/comunas-arriendo.js?v=1" defer></script>
+  <script src="/js/borrador-cotizacion.js?v=1" defer></script>
+  <script src="/js/publico.js?v=4" defer></script>
   <link rel="stylesheet" href="/asistente.css?v=2">
-  <script src="/js/asistente-guia.js?v=1" defer></script>
+  <script src="/js/asistente-guia.js?v=3" defer></script>
   <script src="/js/asistente.js?v=1" defer></script>
 </head>
 <body class="access">
@@ -34,6 +36,7 @@
     <div class="account-card">
       <h1 id="accessTitle" tabindex="-1">Iniciar sesión</h1>
       <p id="accessDescription">Ingrese con su nombre de usuario.</p>
+      <p class="turnstile-notice" id="quoteDraftNotice" hidden>Su selección de vehículo está guardada. Podrá retomarla después de iniciar sesión.</p>
       <form method="post" action="/acceso" id="loginForm">
         <label><span id="loginIdentifier">Usuario</span><input name="usuario" autocomplete="username" autocapitalize="none" maxlength="254" required></label>
         <div>
@@ -48,7 +51,6 @@
         <p class="turnstile-notice" id="managedAccess" hidden>Para crear una cuenta o recuperar el acceso, solicite un enlace a su administrador.</p>
       </form>
       <form method="post" action="/acceso" id="registerForm" hidden>
-        <label>Tipo de cuenta<select name="perfil" required><option value="lector">Cliente</option><option value="editor">Vendedor</option></select></label>
         <label>Correo electrónico<input name="email" type="email" autocomplete="email" autocapitalize="none" maxlength="254" required></label>
         <button class="button primary" type="submit">Enviar enlace de verificación</button>
         <a href="/acceso">Volver a iniciar sesión</a>

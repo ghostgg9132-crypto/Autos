@@ -15,11 +15,14 @@ const transport = configured && nodemailer.createTransport({
   auth: localCapture ? undefined : { user: SMTP_USER, pass: SMTP_PASS },
   connectionTimeout: 8000, greetingTimeout: 8000, socketTimeout: 12000,
 });
-async function send(to, kind, data) {
+async function send(to, kind, data, { notificationId } = {}) {
   if (!transport) throw Object.assign(new Error('El servicio de correo aún no está configurado.'), { status: 503 });
   const message = render(kind, { ...data, origin, allowLocalPreview:localCapture });
+  const messageId = notificationId && /^[A-Za-z0-9_-]{1,110}$/.test(notificationId)
+    ? '<rentacar-' + notificationId.toLowerCase() + '@' + new URL(origin).hostname + '>'
+    : undefined;
   try {
-    await transport.sendMail({ from: { name: 'Control de Flota', address: SMTP_FROM }, to, ...message });
+    await transport.sendMail({ from: { name: 'Control de Flota', address: SMTP_FROM }, to, ...message, messageId });
   } catch (error) {
     console.error('Error de envío SMTP:', error.code || 'SMTP');
     throw Object.assign(new Error('No se pudo enviar el correo. Intente de nuevo en unos minutos.'), { status: 503 });

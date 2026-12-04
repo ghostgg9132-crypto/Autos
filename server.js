@@ -962,17 +962,21 @@ async function marketApi(req,res,url,user) {
     limitar(req,'solicitudes-arriendo',8,60,user.id);
     return send(await market.requestRental(db,user,await json(req)));
   }
-  const quote = route.match(/^\/solicitudes\/(SA-[a-f0-9]{24})(?:\/(cotizar|confirmar))?$/);
+  const quote = route.match(/^\/solicitudes\/(SA-[a-f0-9]{24})(?:\/(cotizar|confirmar|reenviar))?$/);
   if (quote && method === 'GET' && !quote[2]) return send(market.rentalRequests(db,user,quote[1]));
   if (quote && method === 'POST' && quote[2]) {
     limitar(req,'acciones-cotizacion',24,10,user.id);
     const body = await json(req);
+    if (quote[2] === 'reenviar') return send(await market.retryNotification(db,user,quote[1],body));
     return send(quote[2] === 'cotizar' ? await market.issueQuote(db,user,quote[1],body) : market.acceptQuote(db,user,quote[1],body));
   }
   if (method === 'POST' && route === '/pedidos') {
-    limitar(req,'reservas-mercado',24,10,user.id);
-    return send(market.reserve(db,user,await json(req)));
+    throw httpError(409,'Confirme una cotización vigente para crear un pedido.');
   }
+  if (method === 'GET' && route === '/soporte/pagos') return send(market.paymentCases(db,user));
+  if (method === 'GET' && route === '/soporte/correos') return send(market.notificationFailures(db,user));
+  const paymentCase = route.match(/^\/soporte\/pagos\/([1-9]\d{0,14})$/);
+  if (method === 'POST' && paymentCase) return send(market.resolvePaymentCase(db,user,Number(paymentCase[1]),await json(req)));
   const order = route.match(/^\/pedidos\/(CF-[a-f0-9]{24})(?:\/(comprobante|pago|simular|cancelar|actualizar|entrega))?$/);
   if (order && method === 'GET') {
     if (order[2] === 'comprobante') return send(market.receipt(db,user,order[1]));
@@ -1213,7 +1217,7 @@ const csvRoutes = {
 
 const pages = new Map([['/', '/mercado.html'], ['/mi-cuenta', '/mercado.html'], ['/acceso', '/acceso.html'], ['/app', '/index.html']]);
 const publicAssets = new Set(['/asistente.css', '/js/asistente-guia.js', '/js/asistente.js', '/tema.css', '/js/tema.js', '/portal.css', '/acceso.css', '/avisos.css', '/js/avisos.js', '/contrasena.css', '/js/contrasena.js', '/flota.jpg', '/js/publico.js', '/js/humano.js', '/js/calendario-arriendo.js',
-  '/mercado.css', '/js/mercado.js', ...['hero','compacto','suv','camioneta','van','electrico','moto'].map(name=>'/mercado/'+name+'.jpg')]);
+  '/mercado.css', '/js/mercado.js', '/js/comunas-arriendo.js', '/js/borrador-cotizacion.js', ...['hero','compacto','suv','camioneta','van','electrico','moto'].map(name=>'/mercado/'+name+'.jpg')]);
 const privateAssets = new Set(['/styles.css', '/charts.js', '/js/validacion.js',
   '/js/core.js', '/js/forms.js', '/js/views.js', '/js/main.js']);
 const challengeOrigin = 'https://challenges.cloudflare.com';
@@ -1328,4 +1332,7 @@ server.headersTimeout = 15_000;
 server.maxHeadersCount = 60;
 server.maxRequestsPerSocket = 500;
 server.setTimeout(45_000, (socket) => socket.destroy());
-server.listen(PORT, process.env.HOST || '127.0.0.1', () => console.log('Control de Flota escucha en el puerto ' + PORT));
+server.listen(PORT, process.env.HOST || '127.0.0.1', () => {
+  market.startOperations(db);
+  console.log('Control de Flota escucha en el puerto ' + PORT);
+});
