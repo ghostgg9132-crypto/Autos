@@ -1,13 +1,15 @@
 'use strict';
 
+const marca = 'Rental MVV';
+
 const plantillas = Object.freeze({
-  registro: { grupo: 'REGISTRO', titulo: 'Verifique su correo', asunto: 'Verifique su correo para completar el registro', pre: 'Confirme su correo para habilitar su cuenta.', cuerpo: 'Confirme su dirección de correo y cree su contraseña. Después podrá iniciar sesión en Control de Flota.', accion: 'Verificar mi correo', vence: '24 horas' },
-  activar: { grupo: 'INVITACIÓN', titulo: 'Active su cuenta', asunto: 'Active su cuenta', pre: 'Su enlace de activación está listo.', cuerpo: 'El administrador le invitó a Control de Flota. Abra el enlace para verificar su correo y crear su contraseña. Si su cuenta requiere aprobación, el portal se lo indicará al terminar.', accion: 'Activar mi cuenta', vence: '24 horas' },
+  registro: { grupo: 'REGISTRO', titulo: 'Verifique su correo', asunto: 'Verifique su correo para completar el registro', pre: 'Confirme su correo para habilitar su cuenta.', cuerpo: `Confirme su dirección de correo y cree su contraseña. Después podrá iniciar sesión en ${marca}.`, accion: 'Verificar mi correo', vence: '24 horas' },
+  activar: { grupo: 'INVITACIÓN', titulo: 'Active su cuenta', asunto: 'Active su cuenta', pre: 'Su enlace de activación está listo.', cuerpo: `El administrador le invitó a ${marca}. Abra el enlace para verificar su correo y crear su contraseña. Si su cuenta requiere aprobación, el portal se lo indicará al terminar.`, accion: 'Activar mi cuenta', vence: '24 horas' },
   recuperar: { grupo: 'SEGURIDAD', titulo: 'Recupere su contraseña', asunto: 'Recupere su contraseña', pre: 'Use un enlace de un solo uso para elegir una nueva contraseña.', cuerpo: 'Recibimos una solicitud para restablecer la contraseña de su cuenta. Abra el enlace para elegir una nueva.', accion: 'Restablecer contraseña', vence: '30 minutos' },
   cambiar: { grupo: 'SEGURIDAD', titulo: 'Confirme el cambio de contraseña', asunto: 'Confirme el cambio de contraseña', pre: 'Su contraseña no cambia hasta que complete el proceso.', cuerpo: 'Se solicitó cambiar la contraseña de su cuenta. Abra el enlace para confirmar la solicitud y elegir la nueva contraseña.', accion: 'Confirmar cambio', vence: '30 minutos' },
-  bienvenida: { grupo:'BIENVENIDA', titulo:'Bienvenido a Rentacar MMV', asunto:'Bienvenido a Rentacar MMV', pre:'Su primer inicio de sesión fue exitoso.', cuerpo:'Su cuenta está lista. Gracias por registrarse en Rentacar MMV.', accion:'Ingresar al portal', ruta:'/acceso' },
+  bienvenida: { grupo:'BIENVENIDA', titulo:`Bienvenido a ${marca}`, asunto:'Su cuenta ya está lista', pre:'Su primer inicio de sesión fue exitoso.', cuerpo:`Su cuenta está lista. Gracias por registrarse en ${marca}.`, accion:'Ingresar al portal', ruta:'/acceso' },
   actualizada: { grupo: 'AVISO DE SEGURIDAD', titulo: 'Su contraseña se actualizó', asunto: 'Su contraseña se actualizó', pre: 'Las sesiones anteriores de su cuenta se cerraron.', cuerpo: 'La contraseña de su cuenta se actualizó y las sesiones anteriores se cerraron. No necesita hacer nada si usted realizó el cambio.' },
-  solicitud_cliente: { grupo:'COTIZACIÓN', titulo:'Recibimos su solicitud', asunto:'Recibimos su solicitud de cotización', pre:'Su solicitud quedó registrada.', cuerpo:'La empresa revisará la disponibilidad y le enviará el valor final por correo.', accion:'Ver mi solicitud' },
+  solicitud_cliente: { grupo:'COTIZACIÓN', titulo:'Recibimos su solicitud', asunto:'Recibimos su solicitud de cotización', pre:'Su solicitud quedó registrada.', cuerpo:'Nuestro equipo revisará la disponibilidad y le enviará el valor final por correo.', accion:'Ver mi solicitud' },
   solicitud_empresa: { grupo:'COTIZACIÓN', titulo:'Nueva solicitud de cotización', asunto:'Nueva solicitud de cotización', pre:'Un cliente solicitó un vehículo.', cuerpo:'Revise la solicitud y envíe el valor final desde el portal.', accion:'Revisar solicitud' },
   cotizacion: { grupo:'COTIZACIÓN', titulo:'Su cotización está lista', asunto:'Su cotización está lista', pre:'Revise el valor final y confirme su solicitud.', cuerpo:'Revise el precio total y la vigencia. Inicie sesión para confirmar la cotización y elegir un medio de pago.', accion:'Revisar cotización' },
 });
@@ -39,7 +41,7 @@ function render(tipo, datos = {}) {
     ? 'Si no reconoce este cambio, contacte al administrador del portal.'
     : p.vence ? 'Si no hizo esta solicitud, puede ignorar este correo.' : '';
   const vencimiento = p.vence ? 'Enlace de un solo uso. Vence en ' + p.vence + '.' : '';
-  const texto = [p.titulo, p.cuerpo, rol && 'Perfil: ' + rol, detalles.map(([key,value]) => key + ': ' + value).join('\n'), href && p.accion + ': ' + href, vencimiento, aviso, 'Control de Flota | Rentacar MMV', base.hostname].filter(Boolean).join('\n\n');
+  const texto = [p.titulo, p.cuerpo, rol && 'Perfil: ' + rol, detalles.map(([key,value]) => key + ': ' + value).join('\n'), href && p.accion + ': ' + href, vencimiento, aviso, marca, base.hostname].filter(Boolean).join('\n\n');
   const cuadro = (contenido, fondo, borde) => '<table ' + tabla + ' style="margin-top:22px"><tr><td bgcolor="' + fondo + '" style="padding:12px 15px;border-left:3px solid ' + borde + ';font-size:14px;line-height:1.55;color:#20322e;overflow-wrap:anywhere;word-break:break-word">' + contenido + '</td></tr></table>';
   const cuerpo = [
     '<div style="margin:0;background:#f3f3ed;color:#172925;font-family:Arial,Helvetica,sans-serif">',
@@ -48,7 +50,7 @@ function render(tipo, datos = {}) {
     '<!--[if mso]><table role="presentation" align="center" width="560"><tr><td><![endif]-->',
     '<table ' + tabla + ' style="width:100%;max-width:560px;border:1px solid #d4dfd9;border-collapse:separate;border-radius:16px;overflow:hidden">',
     '<tr><td bgcolor="#045b4f" style="padding:19px 23px;color:#fff;font-family:Arial,Helvetica,sans-serif">',
-    '<div style="font-size:18px;font-weight:bold;line-height:1.25">Rentacar MMV</div><div style="font-size:11px;line-height:1.5;letter-spacing:1.6px;margin-top:5px;color:#ddf4ed">CONTROL DE FLOTA</div></td></tr>',
+    '<div style="font-size:18px;font-weight:bold;line-height:1.25">' + esc(marca) + '</div></td></tr>',
     '<tr><td bgcolor="#ffffff" style="padding:26px 23px;color:#172925;font-family:Arial,Helvetica,sans-serif">',
     '<div style="color:#045b4f;font-size:11px;letter-spacing:1.5px;font-weight:bold;line-height:1.4">' + esc(p.grupo) + '</div>',
     '<h1 style="margin:8px 0 11px;font-size:28px;line-height:1.17;letter-spacing:-.3px">' + esc(p.titulo) + '</h1>',
@@ -59,10 +61,10 @@ function render(tipo, datos = {}) {
     vencimiento ? cuadro('Enlace de un solo uso. Vence en <strong>' + esc(p.vence) + '</strong>.', '#e8f5ef', '#045b4f') : '',
     aviso && tipo === 'actualizada' ? cuadro(esc(aviso), '#fff4de', '#ad7821') : '',
     p.vence ? '<p style="margin:16px 0 0;color:#3e514b;font-size:13px;line-height:1.55">Si el botón no abre, use este enlace:<br><a href="' + esc(href) + '" style="color:#045b4f;word-break:break-all;overflow-wrap:anywhere">' + esc(href) + '</a></p><p style="margin:12px 0 0;color:#3e514b;font-size:13px;line-height:1.55">' + esc(aviso) + '</p>' : '',
-    '</td></tr><tr><td bgcolor="#edf4ef" style="padding:13px 23px;font-size:12px;line-height:1.45;color:#3e514b;font-family:Arial,Helvetica,sans-serif"><strong>Control de Flota</strong> &nbsp;·&nbsp; ' + esc(base.hostname) + '</td></tr>',
+    '</td></tr><tr><td bgcolor="#edf4ef" style="padding:13px 23px;font-size:12px;line-height:1.45;color:#3e514b;font-family:Arial,Helvetica,sans-serif"><strong>' + esc(marca) + '</strong> &nbsp;·&nbsp; ' + esc(base.hostname) + '</td></tr>',
     '</table><!--[if mso]></td></tr></table><![endif]--></td></tr></table></div>'
   ].join('');
-  return { subject: p.asunto + ' · Control de Flota', text: texto, html: '<!doctype html><html lang="es-CL"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body style="margin:0;padding:0">' + cuerpo + '</body></html>' };
+  return { subject: p.asunto + ' · ' + marca, text: texto, html: '<!doctype html><html lang="es-CL"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body style="margin:0;padding:0">' + cuerpo + '</body></html>' };
 }
 
-module.exports = { render };
+module.exports = { marca, render };

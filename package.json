@@ -1,7 +1,7 @@
 {
   "name": "flota-control",
   "version": "2.0.0",
-  "description": "Control de Flota, catálogo chileno de arriendo y venta de vehículos",
+  "description": "Rental MVV, catálogo chileno de arriendo y venta de vehículos",
   "main": "server.js",
   "private": true,
   "scripts": {

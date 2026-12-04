@@ -1,4 +1,4 @@
-# Control de Flota
+# Rental MVV
 
 Catálogo chileno de arriendo y venta de vehículos con tres perfiles, reservas por fechas, pago por pasarela y comprobantes. Incluye el inventario interno de flota para el administrador. El primer inicio crea un esquema SQLite vacío. Consulte la [guía de la demo y las pasarelas](RENTACAR.md) para cargar vehículos ficticios y probar en localhost.
 

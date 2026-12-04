@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Actualiza Control de Flota con la última versión del repositorio de GitHub.
+# Actualiza Rental MVV con la última versión del repositorio de GitHub.
 # Uso (como root, dentro de la carpeta del proyecto):  bash despliegue/actualizar.sh
 set -euo pipefail
 cd "$(dirname "$0")/.."

@@ -1,4 +1,4 @@
-// Servidor HTTP de Control de Flota — API JSON y archivos estáticos.
+// Servidor HTTP de Rental MVV — API JSON y archivos estáticos.
 const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -1217,7 +1217,7 @@ const csvRoutes = {
 
 const pages = new Map([['/', '/mercado.html'], ['/mi-cuenta', '/mercado.html'], ['/acceso', '/acceso.html'], ['/app', '/index.html']]);
 const publicAssets = new Set(['/asistente.css', '/js/asistente-guia.js', '/js/asistente.js', '/tema.css', '/js/tema.js', '/portal.css', '/acceso.css', '/avisos.css', '/js/avisos.js', '/contrasena.css', '/js/contrasena.js', '/flota.jpg', '/js/publico.js', '/js/humano.js', '/js/calendario-arriendo.js',
-  '/mercado.css', '/mercado/fondo-carretera.webp', '/js/mercado.js', '/js/comunas-arriendo.js', '/js/borrador-cotizacion.js', ...['hero','compacto','suv','camioneta','van','electrico','moto'].map(name=>'/mercado/'+name+'.jpg')]);
+  '/mercado.css', '/mvv.png', '/mercado/fondo-carretera.webp', '/js/mercado.js', '/js/comunas-arriendo.js', '/js/borrador-cotizacion.js', ...['hero','compacto','suv','camioneta','van','electrico','moto'].map(name=>'/mercado/'+name+'.jpg')]);
 const privateAssets = new Set(['/styles.css', '/charts.js', '/js/validacion.js',
   '/js/core.js', '/js/forms.js', '/js/views.js', '/js/main.js']);
 const challengeOrigin = 'https://challenges.cloudflare.com';
@@ -1334,5 +1334,5 @@ server.maxRequestsPerSocket = 500;
 server.setTimeout(45_000, (socket) => socket.destroy());
 server.listen(PORT, process.env.HOST || '127.0.0.1', () => {
   market.startOperations(db);
-  console.log('Control de Flota escucha en el puerto ' + PORT);
+  console.log('Rental MVV escucha en el puerto ' + PORT);
 });

@@ -1,4 +1,4 @@
-// Control de Flota — formularios (vehículo, gasto, km, incidente, conductor, documentos, usuarios, contraseña)
+// Rental MVV — formularios (vehículo, gasto, km, incidente, conductor, documentos, usuarios, contraseña)
 
 const opt = (arr, sel, vacio) => (vacio !== undefined ? `<option value="">${vacio}</option>` : '') + arr.map((x) => {
   const [v, t] = Array.isArray(x) ? x : [x, x];

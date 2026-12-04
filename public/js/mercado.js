@@ -199,9 +199,6 @@ function specs(item) {
 }
 
 function renderCatalog() {
-  const companySelect = $('#catalogCompany');
-  const company = companySelect.value;
-  companySelect.innerHTML = '<option value="">Todas las empresas</option>' + valueOptions((market.empresas || []).map(e => [e.id,e.nombre]), company);
   const select = $('#catalogCategory');
   const category = select.value;
   select.innerHTML = '<option value="">Todas las categorías</option>' + valueOptions(market.categorias, category);
@@ -251,7 +248,6 @@ async function loadCatalog(scroll = false) {
       params.set('comuna', location);
     }
     if ($('#catalogCategory').value) params.set('categoria', $('#catalogCategory').value);
-    if ($('#catalogCompany').value) params.set('empresa', $('#catalogCompany').value);
     if (mode === 'arriendo' && start && end) {
       params.set('desde', start);
       params.set('hasta', end);
@@ -310,14 +306,13 @@ function details(item, selected) {
   const choices = family?.opciones || [];
   openModal(vehicleName(item), `
     ${choices.length > 1 ? `<div class="vehicle-variant"><label>Versión disponible<select id="vehicleVariant">
-      ${valueOptions(choices.map((option,index) => [option.id, [option.modelo,option.anio,option.empresa,price(option.valor), 'Unidad ' + (index+1)].filter(Boolean).join(' · ')]),item.id)}
+      ${valueOptions(choices.map((option,index) => [option.id, [option.modelo,option.anio,price(option.valor), 'Unidad ' + (index+1)].filter(Boolean).join(' · ')]),item.id)}
       </select></label></div>` : ''}
     <div class="detail-grid"><div class="detail-photo"><img data-fallback src="${imageSource(item.foto)}" alt="${esc(vehicleName(item))}"></div>
       <div class="detail-copy"><p class="eyebrow">${esc(item.categoria)}</p><h3>${esc(item.anio)} · ${esc(item.comuna)}</h3>
         <ul class="detail-specs" aria-label="Características">${specs(item)}</ul>
         <p>${esc(item.descripcion || 'Revisa las condiciones antes de confirmar tu solicitud.')}</p>
-        <p class="form-note">${item.vendedor ? 'Publicado por ' + esc(item.vendedor) : ''}
-          ${item.foto_referencial ? ' · Foto referencial' : ''}</p>
+        ${item.foto_referencial ? '<p class="form-note">Foto referencial</p>' : ''}
       </div></div>
     ${item.venta && item.renta ? `<div class="section-actions"><button class="btn btn-text" type="button" data-detail-mode="${rent ? 'venta' : 'arriendo'}">
     ${rent ? 'Ver precio de compra' : 'Ver precio de arriendo'}</button></div>` : ''}
@@ -338,8 +333,8 @@ function details(item, selected) {
       ? `<p>${price(item.tarifa)} CLP por día${item.tarifa_usd ? ' · ' + usd(item.tarifa_usd) : ''}${days ? ' · ' + days + (days === 1 ? ' día' : ' días') : ''}</p>
          ${days ? `<p><strong>${price(total)} CLP</strong> ${item.referencia_tarifa ? 'estimados' : 'por el arriendo'}</p>` : '<p>Selecciona las fechas para calcular el total.</p>'}
          ${item.referencia_tarifa ? '<p>Valores referenciales. Confirma la tarifa final y la disponibilidad antes de reservar.</p>' : ''}
-         <p>Garantía informada por el vendedor ${price(item.garantia)} CLP. Se presenta por separado.</p>
-         <p>${Number(item.kilometros) ? esc(item.kilometros) + ' km incluidos por día.' : 'Kilometraje por coordinar con el vendedor.'}</p>`
+         <p>Garantía por separado ${price(item.garantia)} CLP.</p>
+         <p>${Number(item.kilometros) ? esc(item.kilometros) + ' km incluidos por día.' : 'Confirma el kilometraje con nuestro equipo.'}</p>`
       : `<strong>${price(total)} CLP</strong>`;
   }
   quote();
@@ -362,8 +357,8 @@ function details(item, selected) {
       history.replaceState(null,'',address);
     }
     const notice = receipt.duplicada ? 'Ya recibimos esta solicitud.' :
-      receipt.correos_enviados ? 'Enviamos el aviso al cliente y a la empresa.' : 'Guardamos la solicitud. Alguno de los avisos por correo quedó sin enviar.';
-    openModal('Solicitud recibida', `<p>${esc(notice)}</p><p>Folio <strong>${esc(receipt.id)}</strong>. Recibirás el valor final por correo cuando la empresa lo envíe.</p>
+      receipt.correos_enviados ? 'Enviamos la confirmación a tu correo y avisamos a nuestro equipo.' : 'Guardamos la solicitud. Alguno de los avisos por correo quedó sin enviar.';
+    openModal('Solicitud recibida', `<p>${esc(notice)}</p><p>Folio <strong>${esc(receipt.id)}</strong>. Nuestro equipo te enviará el valor final por correo.</p>
       <div class="dialog-actions"><a class="btn btn-outline" href="/mi-cuenta?tab=solicitudes&amp;cotizacion=${esc(receipt.id)}">Ver solicitud</a>${closeButton}</div>`);
   });
 }
@@ -513,7 +508,7 @@ function receiptDetails(order) {
   const fields = [
     ['Comprobante', order.folio], ['Pedido', order.id], ['Solicitud', order.solicitud_id], ['Oferta', order.oferta_id],
     ['Vehículo', order.vehiculo], ['Operación', operation(order)], ['Comuna', order.comuna], ['Entrega', deliveryTypes[order.tipo_entrega]],
-    ['Cliente', order.comprador], ['Vendedor', order.vendedor], ['Fechas',
+    ['Cliente', order.comprador], ['Atención', 'Rental MVV'], ['Fechas',
       order.tipo === 'arriendo' ? `${date(order.desde)} a ${date(order.hasta)}` : ''],
     ['Medio de pago', providerNames[order.proveedor]], ['Referencia', order.referencia],
     ['Confirmación', timestamp(order.pagado)], ['Total pagado', price(order.total) + ' CLP'],
@@ -531,7 +526,7 @@ async function viewReceipt(id) {
       <div class="dialog-actions">${closeButton}<button class="btn btn-primary" type="button" id="printPayment">Imprimir o guardar PDF</button></div>`);
     $('#printPayment').addEventListener('click', () => {
       const printArea = $('#printReceipt');
-      printArea.innerHTML = '<h2 id="receiptTitle">Control de Flota · Comprobante de pago</h2>' + openedReceipt;
+      printArea.innerHTML = '<h2 id="receiptTitle">Rental MVV · Comprobante de pago</h2>' + openedReceipt;
       printArea.hidden = false;
       window.requestAnimationFrame(() => window.print());
     });
@@ -939,7 +934,6 @@ dialog.addEventListener('click', event => {
 window.addEventListener('afterprint', () => { $('#printReceipt').hidden = true; });
 $('#searchForm').addEventListener('submit', event => { event.preventDefault(); loadCatalog(true); });
 $('#catalogCategory').addEventListener('change', () => loadCatalog());
-$('#catalogCompany').addEventListener('change', () => loadCatalog());
 $('#catalogSort').addEventListener('change', renderCatalog);
 $('#searchStart').addEventListener('change', () => { dateLimits($('#searchForm'),true); renderDateSummary(); });
 $('#searchEnd').addEventListener('change',renderDateSummary);
@@ -972,7 +966,6 @@ document.addEventListener('click', async event => {
       }
       dateLimits($('#searchForm'));
       $('#catalogCategory').value = '';
-      $('#catalogCompany').value = '';
       setMode(mode);
       await loadCatalog();
     } else if (values.vehicle) await openVehicle(values.vehicle);

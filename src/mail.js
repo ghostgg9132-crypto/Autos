@@ -1,6 +1,6 @@
 const nodemailer = require('nodemailer');
 const { production, validEmail, emailMode, origin } = require('./config');
-const { render } = require('./plantillas-correo');
+const { marca, render } = require('./plantillas-correo');
 
 const { SMTP_HOST, SMTP_USER, SMTP_PASS, SMTP_FROM } = process.env;
 const port = Number(process.env.SMTP_PORT || 465);
@@ -22,7 +22,7 @@ async function send(to, kind, data, { notificationId } = {}) {
     ? '<rentacar-' + notificationId.toLowerCase() + '@' + new URL(origin).hostname + '>'
     : undefined;
   try {
-    await transport.sendMail({ from: { name: 'Control de Flota', address: SMTP_FROM }, to, ...message, messageId });
+    await transport.sendMail({ from: { name: marca, address: SMTP_FROM }, to, ...message, messageId });
   } catch (error) {
     console.error('Error de envío SMTP:', error.code || 'SMTP');
     throw Object.assign(new Error('No se pudo enviar el correo. Intente de nuevo en unos minutos.'), { status: 503 });

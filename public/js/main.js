@@ -1,4 +1,4 @@
-// Control de Flota — arranque, navegación y menú rápido
+// Rental MVV — arranque, navegación y menú rápido
 
 async function router() {
   if (!ME) return;
@@ -18,7 +18,7 @@ async function router() {
     view.innerHTML = '<div class="aviso" data-variante="aviso"><strong>Pantalla no encontrada</strong><p>El enlace ya no está disponible. <a href="#/panel">Volver al panel</a>.</p></div>';
     return;
   }
-  document.title = `${titulos[r]} · Control de Flota`;
+  document.title = `${titulos[r]} · Rental MVV`;
   try {
     if (r === 'vehiculos' && id) await viewDetalle(id, params);
     else if (r === 'vehiculos') await viewVehiculos(params);

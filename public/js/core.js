@@ -1,4 +1,4 @@
-// Control de Flota — núcleo: utilidades, API, sesión, modales, ayudas y tema.
+// Rental MVV — núcleo: utilidades, API, sesión, modales, ayudas y tema.
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const view = $('#view');

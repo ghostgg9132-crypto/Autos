@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Primera instalación de Control de Flota en un VPS Ubuntu/Debian.
+# Primera instalación de Rental MVV en un VPS Ubuntu/Debian.
 # Uso (como root, dentro de la carpeta del proyecto):  bash despliegue/instalar.sh
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -8,7 +8,7 @@ DIR="$(pwd)"
 if [ "$(id -u)" -ne 0 ]; then echo "Ejecute este script como root: sudo bash despliegue/instalar.sh"; exit 1; fi
 
 echo
-echo "== Control de Flota: instalación en $DIR =="
+echo "== Rental MVV: instalación en $DIR =="
 
 # 1. Docker y Compose
 if ! command -v docker >/dev/null 2>&1 || ! docker compose version >/dev/null 2>&1; then

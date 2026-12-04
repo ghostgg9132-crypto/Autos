@@ -1,4 +1,4 @@
-# Control de Flota · Arriendo y venta de vehículos
+# Rental MVV · Arriendo y venta de vehículos
 
 El catálogo muestra vehículos publicados para arriendo, venta o ambas opciones. El cliente elige fechas, revisa el precio en pesos chilenos y abre la pasarela desde el pedido. El vendedor administra sus propias publicaciones y revisa las operaciones asociadas. El administrador supervisa el catálogo, las cuentas y los pedidos, y puede abrir el módulo histórico de flota.
 
@@ -51,7 +51,7 @@ El comprador introduce los datos de pago en la página del proveedor. Pruebe el 
 
 ### Cuenta que recibe los fondos
 
-La configuración actual usa **una cuenta central por pasarela**. Las publicaciones y pedidos se atribuyen al vendedor dentro de Control de Flota. Los abonos se reciben en la cuenta que configuró la plataforma. Si cada vendedor debe cobrar en su propia cuenta, acuerde con las pasarelas el modelo de comercios asociados y liquidaciones. Mercado Pago documenta una integración 1:1 con alta de vendedores y autorización OAuth, que exige un nivel de identificación determinado. [Requisitos de Mercado Pago para marketplace](https://www.mercadopago.cl/developers/es/docs/split-payments/split-1-1/prerequisites) · [Comercios asociados en Flow](https://developers.flow.cl/api)
+La configuración actual usa **una cuenta central por pasarela**. Las publicaciones y pedidos se atribuyen al vendedor dentro de Rental MVV. Los abonos se reciben en la cuenta que configuró la plataforma. Si cada vendedor debe cobrar en su propia cuenta, acuerde con las pasarelas el modelo de comercios asociados y liquidaciones. Mercado Pago documenta una integración 1:1 con alta de vendedores y autorización OAuth, que exige un nivel de identificación determinado. [Requisitos de Mercado Pago para marketplace](https://www.mercadopago.cl/developers/es/docs/split-payments/split-1-1/prerequisites) · [Comercios asociados en Flow](https://developers.flow.cl/api)
 
 Confirme con Mercado Pago y Flow que la cuenta receptora esté habilitada para la actividad y los montos previstos. Flow presta servicios a personas y empresas y publica requisitos para actividades habituales. El SII tiene instrucciones específicas sobre la acreditación de inicio de actividades para proveedores de pago y plataformas de intermediación. [Ayuda para recibir pagos en Flow](https://web.flow.cl/es-cl/ayuda/) · [Circular del SII sobre inicio de actividades](https://www.sii.cl/noticias/2025/300425noti02srm.htm)
 

@@ -228,7 +228,8 @@ test('Correo HTML, recuperación, bienvenida única y cotizaciones con pagos sim
     const newcomer = (await request('/api/login',200,{usuario:firstEmail,password:newPassword})).headers.get('set-cookie').split(';')[0];
     await request(route,404,undefined,newcomer);
     const welcome = await forMessage(messages,9);
-    assert.match(welcome,/Bienvenido a Rentacar MMV/);
+    assert.match(welcome,/Bienvenido a Rental MVV/);
+    assert.match(welcome,/^From: Rental MVV /m);
     assert.match(welcome,/Content-Type: text\/html/);
     await request('/api/login',200,{usuario:firstEmail,password:newPassword});
     await pause(120);

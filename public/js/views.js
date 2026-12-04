@@ -1,4 +1,4 @@
-// Control de Flota — pantallas
+// Rental MVV — pantallas
 
 const pageHead = (titulo, desc, acciones = '', crumbs = '') => `
   <div class="page-head"><div>${crumbs ? `<div class="crumbs">${crumbs}</div>` : ''}<h1>${titulo}</h1>${desc ? `<p>${desc}</p>` : ''}</div>
