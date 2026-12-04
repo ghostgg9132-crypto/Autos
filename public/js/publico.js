@@ -61,7 +61,7 @@ if (statusBox) {
       description.textContent = completingRegistration ? 'Ingrese su nombre y cree una contraseña de al menos 12 caracteres.' : 'Cree una contraseña de al menos 12 caracteres.';
     } else if (registering) {
       title.textContent = 'Crear cuenta';
-      description.textContent = 'Verifique su correo para completar el registro. Un administrador debe aprobar el acceso a la flota.';
+      description.textContent = 'Verifique su correo para completar el registro e iniciar sesión.';
     } else if (recovering) {
       title.textContent = 'Recuperar contraseña';
       description.textContent = 'Le enviaremos un enlace al correo asociado a su cuenta.';
@@ -109,13 +109,18 @@ if (statusBox) {
     });
   }
   const returnParams = new URLSearchParams(location.search);
-  function afterLogin() {
+  function afterLogin(response) {
     const order = returnParams.get('pedido');
     const vehicle = returnParams.get('vehiculo');
     if (/^CF-[a-f0-9]{24}$/.test(order || '')) return location.replace('/mi-cuenta?pedido=' + order);
-    if (/^[1-9]\d{0,14}$/.test(vehicle || '')) {
-      const type = returnParams.get('tipo');
-      return location.replace('/?vehiculo=' + vehicle + (['arriendo','venta'].includes(type) ? '&tipo=' + type : ''));
+    if (response.rol === 'lector') {
+      const next = new URLSearchParams({ seccion: 'flota' });
+      if (/^[1-9]\d{0,14}$/.test(vehicle || '')) {
+        for (const field of ['vehiculo','tipo','desde','hasta','comuna']) {
+          if (returnParams.has(field)) next.set(field, returnParams.get(field));
+        }
+      }
+      return location.replace('/?' + next);
     }
     location.replace('/mi-cuenta' + (returnParams.get('tab') === 'empresas' ? '?tab=empresas' : ''));
   }

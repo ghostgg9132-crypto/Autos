@@ -120,7 +120,25 @@ test('Recuperación por SMTP: enlace, cambio de clave e invalidación de la sesi
     await request('/api/login', 200, { usuario: email, password: newPassword });
     const updated = await forMessage(messages, 1);
     assert.match(updated, /La contraseña de su cuenta se actualizó/);
-    assert.equal(messages.length, 2);
+    const fleet = spawnSync(process.execPath, ['-e',
+      'const db=require("./src/db").open(); const market=require("./src/market"); const admin=Number(db.prepare("INSERT INTO usuarios(usuario,nombre,rol,password_hash,alta_manual) VALUES(?,?,?,?,1)").run("empresa","Empresa","admin","x").lastInsertRowid); market.saveListing(db,{id:admin,rol:"admin"},{marca:"Toyota",modelo:"Yaris",anio:2022,categoria:"Sedán",comuna:"Santiago",transmision:"Manual",combustible:"Bencina",renta:true,tarifa:35000,publicado:true}); db.close();'
+    ], { cwd:root, env, encoding:'utf8', timeout:6000 });
+    assert.equal(fleet.status, 0, fleet.stderr);
+    const catalog = await (await request('/api/mercado/catalogo?tipo=arriendo&comuna=Vitacura',200)).json();
+    const day = offset => new Date(Date.parse(catalog.hoy + 'T00:00Z') + 86_400_000 * offset).toISOString().slice(0,10);
+    const rental = { publicacion_id:catalog.vehiculos[0].id, nombre:'Cliente de prueba', telefono:'+56912345678',
+      comuna:'Vitacura', desde:day(1), hasta:day(2) };
+    await request('/api/mercado/solicitudes',401,rental);
+    const fresh = (await request('/api/login',200,{usuario:email,password:newPassword})).headers.get('set-cookie').split(';')[0];
+    await request('/api/mercado/solicitudes',400,{ ...rental, telefono:'invalido' },fresh);
+    const saved = await (await request('/api/mercado/solicitudes',200,rental,fresh)).json();
+    assert.equal(saved.correos_enviados,true);
+    const notices = await Promise.all([forMessage(messages,2),forMessage(messages,3)]);
+    assert.ok(notices.some(text => text.includes('To: cliente@flota.example') && text.includes(saved.id)));
+    assert.ok(notices.some(text => text.includes('To: contacto@flota.example') && text.includes(saved.id)));
+    assert.deepEqual(await (await request('/api/mercado/solicitudes',200,rental,fresh)).json(),{ id:saved.id, duplicada:true });
+    assert.equal((await (await request('/api/mercado/solicitudes',200,undefined,fresh)).json())[0].comuna,'Vitacura');
+    assert.equal(messages.length, 4);
   } finally {
     if (app && app.exitCode === null) {
       const closed = once(app, 'close');

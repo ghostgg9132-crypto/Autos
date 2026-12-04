@@ -31,7 +31,11 @@ test('Empresas: RUT, permisos, asignación y filtros del catálogo',()=>{
   assert.throws(()=>market.saveListing(db,other,{...listing,empresa_id:saved.id}),e=>e.status===403);
   const created=market.saveListing(db,seller,{...listing,empresa_id:saved.id});
   assert.equal(created.empresa_nombre,company.razon_social);
+  assert.equal(created.revision_pendiente,1);
+  assert.equal(market.catalog(db,{empresa:String(saved.id)}).vehiculos.length,0);
+  market.saveListing(db,admin,{...listing,empresa_id:saved.id},created.id);
   assert.equal(market.catalog(db,{empresa:String(saved.id)}).vehiculos.length,1);
+  assert.equal(market.catalog(db,{comuna:'Vitacura',tipo:'arriendo'}).vehiculos.length,1);
   assert.equal(market.catalog(db,{empresa:'9999'}).vehiculos.length,0);
   assert.throws(()=>companies.save(db,admin,{...company,vendedor_id:other.id},saved.id),/publicaciones asociadas/);
  } finally {db.close();}

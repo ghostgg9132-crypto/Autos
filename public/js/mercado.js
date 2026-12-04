@@ -187,7 +187,7 @@ function renderCatalog() {
       <div class="card-media"><img data-fallback src="${imageSource(item.foto)}" alt="${esc(vehicleName(item))}" loading="lazy">
         <span class="category-label">${esc(item.categoria)}</span></div>
       <div class="card-content">
-        <h3>${esc(vehicleName(item))}</h3><span class="card-location">${esc(item.comuna)} · ${esc(item.anio)}</span>
+        <h3>${esc(vehicleName(item))}</h3><span class="card-location">${esc(item.anio)}${item.unidades_disponibles > 1 ? ' · ' + esc(item.unidades_disponibles) + ' unidades disponibles' : ''}</span>
         <ul class="card-specs" aria-label="Características">${specs(item)}</ul>
         <div class="card-price"><div><strong class="price-amount">${price(displayedPrice(item))}</strong>
           <span class="price-note">${mode === 'arriendo' && item.tarifa_usd ? 'CLP · ' + esc(usd(item.tarifa_usd)) + ' · ' : ''}${mode === 'venta' ? 'total' : '/ día'}${mode === 'arriendo' && item.referencia_tarifa ? ' · Referencial' : ''}</span></div>
@@ -212,7 +212,7 @@ async function loadCatalog(scroll = false) {
     if (comm) {
       const location = market.comunas.find(value => searchKey(value) === searchKey(comm));
       if (location) params.set('comuna', location);
-      else params.set('q', comm);
+      else if (market.comunas.length) throw new Error('Selecciona una comuna de la lista.');
     }
     if ($('#catalogCategory').value) params.set('categoria', $('#catalogCategory').value);
     if ($('#catalogCompany').value) params.set('empresa', $('#catalogCompany').value);
@@ -239,19 +239,27 @@ function bookingForm(item, kind) {
   const rent = kind === 'arriendo';
   const start = $('#searchStart').value;
   const end = $('#searchEnd').value;
-  const signIn = '/acceso?vehiculo=' + encodeURIComponent(item.id) + '&tipo=' + encodeURIComponent(kind);
-  return `<section class="reserve-box"><h3>${rent ? 'Fechas del arriendo' : 'Precio de compra'}</h3>
+  let keepDates = false;
+  try { if (rent) { dateValid(start,end); keepDates = true; } } catch {}
+  const commune = market.comunas.find(value => searchKey(value) === searchKey($('#searchCity').value.trim())) || item.comuna;
+  return `<section class="reserve-box"><h3>${rent ? 'Solicitar arriendo' : 'Precio de compra'}</h3>
     <form id="bookingForm">
-      ${rent ? `<div class="editor-grid"><label>Retiro<input type="date" name="desde" min="${esc(market.hoy)}" value="${esc(start)}" lang="es-CL" required></label>
+      ${rent && keepDates ? `<p>Retiro ${esc(date(start))} · Devolución ${esc(date(end))}</p><input type="hidden" name="desde" value="${esc(start)}"><input type="hidden" name="hasta" value="${esc(end)}">` :
+        rent ? `<div class="editor-grid"><label>Retiro<input type="date" name="desde" min="${esc(market.hoy)}" value="${esc(start)}" lang="es-CL" required></label>
       <label>Devolución<input type="date" name="hasta" min="${esc(market.hoy)}" value="${esc(end)}" lang="es-CL" required></label></div>` : ''}
+      ${rent ? `<p>Comuna de entrega: <strong>${esc(commune)}</strong></p><input type="hidden" name="comuna" value="${esc(commune)}">` : ''}
       <div class="quote-summary" id="localQuote" aria-live="polite"></div>
+      ${rent && profile?.rol === 'lector' ? `<div class="editor-grid">
+        ${input('Nombre completo','nombre',profile.nombre,'autocomplete="name" minlength="2" maxlength="120" required')}
+        ${input('Teléfono','telefono','','type="tel" autocomplete="tel" minlength="8" maxlength="24" required')}
+        </div><p>Confirmación por correo a ${esc(profile.email || 'tu correo verificado')}.</p>` : ''}
       ${formMessage}
       <div class="dialog-actions">
-        ${rent && item.referencia_tarifa ? `<a class="btn btn-primary" href="mailto:jpdelsante@mvv.cl?subject=${encodeURIComponent('Cotización de arriendo: ' + vehicleName(item))}">Solicitar cotización</a>`
-          : !profile ? `<a class="btn btn-primary" href="${signIn}">Iniciar sesión para ${rent ? 'arrendar' : 'comprar'}</a>`
+        ${!profile ? `<button class="btn btn-primary" type="submit">Iniciar sesión para ${rent ? 'reservar' : 'comprar'}</button>`
           : profile.rol !== 'lector' ? '<p class="form-note">Las reservas y compras se realizan desde una cuenta de Cliente.</p>'
+          : rent ? '<button class="btn btn-primary" type="submit">Solicitar arriendo</button>'
           : !market.proveedores.length ? '<p class="form-note">El pago en línea no está disponible por el momento.</p>'
-          : `<button class="btn btn-primary" type="submit">${rent ? 'Reservar arriendo' : 'Continuar con la compra'}</button>`}
+          : '<button class="btn btn-primary" type="submit">Continuar con la compra</button>'}
       </div>
     </form></section>`;
 }
@@ -292,6 +300,28 @@ function details(item, selected) {
     const start = data.get('desde');
     const end = data.get('hasta');
     if (rent) dateValid(start, end);
+    if (!profile) {
+      const next = new URLSearchParams({ vehiculo: item.id, tipo: kind });
+      if (rent) for (const field of ['desde','hasta','comuna']) next.set(field,data.get(field));
+      location.assign('/acceso?' + next);
+      return;
+    }
+    if (rent) {
+      const receipt = await post('/solicitudes', { ...Object.fromEntries(data), publicacion_id:item.id });
+      const notice = receipt.duplicada ? 'Ya recibimos esta solicitud.' :
+        receipt.correos_enviados ? 'Enviamos el aviso al cliente y a la empresa.' : 'Guardamos la solicitud. Alguno de los avisos por correo quedó sin enviar.';
+      openModal('Solicitud recibida', `<p>${esc(notice)}</p><p>Folio <strong>${esc(receipt.id)}</strong>. La empresa debe confirmar el arriendo.</p>
+        <div class="dialog-actions"><a class="btn btn-outline" href="/mi-cuenta?tab=solicitudes">Mis solicitudes</a>
+        ${market.proveedores.length && !item.referencia_tarifa ? '<button class="btn btn-primary" type="button" id="continueRentalPayment">Continuar al pago</button>' : ''}
+        ${closeButton}</div>`);
+      $('#continueRentalPayment')?.addEventListener('click', async event => {
+        const button = event.currentTarget;
+        button.disabled = true;
+        try { showCheckout(await post('/pedidos', { publicacion_id:item.id, tipo:kind, desde:start, hasta:end, comuna:data.get('comuna') })); }
+        catch (error) { notify(error.message,'error'); button.disabled = false; }
+      });
+      return;
+    }
     const order = await post('/pedidos', { publicacion_id: item.id, tipo: kind, ...(rent ? { desde: start, hasta: end } : {}) });
     showCheckout(order);
   });
@@ -474,8 +504,17 @@ async function viewReceipt(id) {
 
 function tabDefinitions() {
   return sellerRoles.includes(profile?.rol)
-    ? [['publicaciones', profile.rol === 'admin' ? 'Publicaciones' : 'Mis publicaciones'], ['pedidos', 'Pedidos'], ...(profile.rol === 'admin' ? [['empresas','Empresas']] : [])]
-    : [['pedidos', 'Mis pedidos']];
+    ? [['publicaciones', profile.rol === 'admin' ? 'Publicaciones' : 'Mis publicaciones'], ['solicitudes','Solicitudes de arriendo'], ['pedidos', 'Pedidos'], ...(profile.rol === 'admin' ? [['empresas','Empresas']] : [])]
+    : [['solicitudes','Mis solicitudes'], ['pedidos', 'Mis pedidos']];
+}
+
+function renderRequests(rows) {
+  const cards = rows.map(row => `<article class="order-card"><div><h3>${esc(row.vehiculo)}</h3>
+    <p>${esc(row.comuna)} · ${esc(date(row.desde))} a ${esc(date(row.hasta))}</p>
+    <p>Folio ${esc(row.id)}</p>
+    ${profile.rol !== 'lector' ? `<p>${esc(row.nombre)} · ${esc(row.correo)} · ${esc(row.telefono)}</p>` : ''}</div></article>`);
+  $('#accountContent').innerHTML = accountHeading(tabTitle()) +
+    (cards.length ? '<div class="account-stack">' + cards.join('') + '</div>' : empty('Aún no hay solicitudes de arriendo', 'Las solicitudes registradas aparecerán aquí.'));
 }
 
 function tabTitle() { return tabDefinitions().find(([id]) => id === accountTab)?.[1] || 'Pedidos'; }
@@ -522,14 +561,14 @@ function renderListings(listings) {
         <p>${item.renta ? price(item.tarifa) + ' / día' : ''}
           ${item.renta && item.venta ? ' · ' : ''}${item.venta ? price(item.precio) + ' venta' : ''}</p>
         <span class="status" data-state="${item.publicado && !item.retirado ? 'publicado' : 'privado'}">
-          ${item.retirado ? 'Retirado' : item.publicado ? 'Publicado' : 'Borrador'}</span></div>
+          ${item.retirado ? 'Retirado' : item.publicado ? 'Publicado' : item.revision_pendiente ? 'Pendiente de revisión' : 'Borrador'}</span></div>
       <div class="order-actions">
         ${!item.retirado ? `<button class="btn btn-outline btn-small" type="button" data-listing-edit="${esc(item.id)}">Editar</button>` : ''}
         ${item.publicado && !item.retirado ? `<button class="btn btn-outline btn-small" type="button" data-vehicle="${esc(item.id)}">Ver en catálogo</button>` : ''}
       </div>
     </article>`).join('') + '</div>' : empty('Todavía no hay publicaciones', 'Agrega un vehículo para publicarlo en arriendo, venta o ambas modalidades.');
   $('#accountContent').innerHTML = accountHeading(tabTitle(),
-    '<button class="btn btn-primary" type="button" data-new-listing>Publicar vehículo</button>') + body;
+    '<button class="btn btn-primary" type="button" data-new-listing>Agregar vehículo</button>') + body;
 }
 
 let lastCompanies = [];
@@ -574,10 +613,12 @@ async function loadAccount() {
     const ordersRequest = get('/pedidos');
     const listingsRequest = sellerRoles.includes(profile.rol) ? get('/mis-publicaciones') : Promise.resolve([]);
     const companiesRequest = profile.rol === 'admin' && tab === 'empresas' ? get('/empresas') : Promise.resolve([]);
-    const [orders, listings, companies] = await Promise.all([ordersRequest, listingsRequest, companiesRequest]);
+    const requests = tab === 'solicitudes' ? get('/solicitudes') : Promise.resolve([]);
+    const [orders, listings, companies, rentals] = await Promise.all([ordersRequest, listingsRequest, companiesRequest, requests]);
     if (current !== accountRequest) return;
     lastListings = listings;
     lastCompanies = companies;
+    if (tab === 'solicitudes') { renderRequests(rentals); return; }
     const counters = [
       [orders.length, 'Pedidos'],
       [orders.filter(order => order.estado === 'pagada').length, 'Pagados'],
@@ -657,7 +698,7 @@ async function editListing(item = {}) {
       <label class="wide">Foto del vehículo (opcional)<input name="archivo_foto" type="file" accept="image/jpeg,image/png,image/webp"></label>
       <label class="wide">Descripción y condiciones<textarea name="descripcion" maxlength="1600" rows="4" placeholder="Ubicación de entrega, equipamiento y condiciones.">${esc(item.descripcion)}</textarea></label>
       <fieldset class="checkboxes wide"><legend>Modalidad de oferta</legend>
-        ${checkbox('Arriendo', 'renta', item.renta ?? true)} ${checkbox('Venta', 'venta', item.venta)} ${checkbox('Visible en el catálogo', 'publicado', item.publicado ?? true)}</fieldset>
+        ${checkbox('Arriendo', 'renta', item.renta ?? true)} ${checkbox('Venta', 'venta', item.venta)} ${checkbox(profile.rol === 'admin' ? 'Aprobar y mostrar en el catálogo' : 'Enviar a revisión del administrador', 'publicado', item.revision_pendiente || item.publicado || !item.id)}</fieldset>
       <label data-rental-price>Tarifa por día (CLP)<input name="tarifa" value="${esc(item.tarifa || '')}" type="number" min="500" max="3000000" step="1"></label>
       <label>Tarifa referencial por día (USD, opcional)<input name="tarifa_usd" value="${esc(item.tarifa_usd || '')}" type="number" min="0" max="100000" step="1"></label>
       <fieldset class="checkboxes wide"><legend>Confirmación del valor de arriendo</legend>${checkbox('Tarifa referencial. Solicitar cotización antes de reservar', 'referencia_tarifa', item.referencia_tarifa)}</fieldset>
@@ -707,7 +748,7 @@ async function editListing(item = {}) {
     dialog.close();
     await loadAccount();
     if (photoError) accountMessage(photoError);
-    else notify(item.id ? 'Publicación actualizada.' : 'Publicación guardada.');
+    else notify(listing.revision_pendiente ? 'Enviamos la publicación a revisión del administrador.' : item.id ? 'Publicación actualizada.' : 'Publicación guardada.');
   });
 }
 
@@ -833,6 +874,11 @@ function initLandingMotion() {
 async function init() {
   $('#copyrightYear').textContent = new Date().getFullYear();
   setMode(mode);
+  if (fleetPage) {
+    $('#searchStart').value = address.searchParams.get('desde') || '';
+    $('#searchEnd').value = address.searchParams.get('hasta') || '';
+    $('#searchCity').value = address.searchParams.get('comuna') || '';
+  }
   if (!accountPage) {
     for (const selector of ['.market-hero', '#nosotros', '.company-values', '.service-overview', '.purpose-band', '#como-funciona', '#preguntas', '.closing-section']) {
       document.querySelector(selector).hidden = fleetPage;

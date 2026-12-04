@@ -963,6 +963,11 @@ async function marketApi(req,res,url,user) {
       : market.saveListing(db,user,await json(req),Number(listing[1])));
   }
   if (method === 'GET' && route === '/pedidos') return send(market.allOrders(db,user));
+  if (method === 'GET' && route === '/solicitudes') return send(market.rentalRequests(db,user));
+  if (method === 'POST' && route === '/solicitudes') {
+    limitar(req,'solicitudes-arriendo',8,60,user.id);
+    return send(await market.requestRental(db,user,await json(req)));
+  }
   if (method === 'POST' && route === '/pedidos') {
     limitar(req,'reservas-mercado',24,10,user.id);
     return send(market.reserve(db,user,await json(req)));
@@ -1153,7 +1158,7 @@ async function rutasPublicas(req, res, url) {
     auth.cerrarSesion(db, req);
     const cookie = auth.crearSesion(db, u.id);
     auth.log(db, u, 'Inició sesión');
-    return send(200, { ok: true }, { 'Set-Cookie': cookie });
+    return send(200, { ok: true, rol: u.rol }, { 'Set-Cookie': cookie });
   }
   if (url.pathname === '/api/logout' && req.method === 'POST') {
     const u = auth.usuarioDeSesion(db, req);

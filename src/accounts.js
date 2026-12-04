@@ -27,6 +27,10 @@ function init(db) {
     CREATE INDEX IF NOT EXISTS ix_enlaces_expira ON enlaces_cuenta(expira);
     CREATE TABLE IF NOT EXISTS limites_cuenta (clave TEXT PRIMARY KEY, cuenta INTEGER NOT NULL, expira INTEGER NOT NULL);
     CREATE INDEX IF NOT EXISTS ix_limites_expira ON limites_cuenta(expira);
+    UPDATE usuarios SET registro_pendiente=0
+      WHERE rol IN ('lector','editor') AND activo=1 AND email_verificado=1 AND registro_pendiente=1
+      AND alta_manual=0 AND password_hash<>'' AND usuario LIKE 'web-%' AND length(usuario)=24
+      AND substr(usuario,5) NOT GLOB '*[^a-f0-9]*';
   `);
 }
 
@@ -80,6 +84,8 @@ function manualLink(db, id) {
 
 function requestRegistration(db, body) {
   if (!mail.configured) throw bad(503, 'El registro por correo no está disponible en este momento.');
+  const role = body.perfil ?? 'lector';
+  if (!['lector','editor'].includes(role)) throw bad(400, 'Seleccione Cliente o Vendedor.');
   const email = normalizeEmail(body.email);
   if (!validEmail(email)) throw bad(400, 'Ingrese un correo válido.');
   if (!limit(db, 'registro-email', email, 3, 30)) return { mensaje: registrationMessage };
@@ -93,7 +99,7 @@ function requestRegistration(db, body) {
       if (!limit(db, 'registro-global', 'portal', 60, 60)) return;
       db.prepare("DELETE FROM usuarios WHERE registro_pendiente = 1 AND alta_manual = 0 AND email_verificado = 0 AND creado_en < datetime('now','localtime','-7 days') AND id NOT IN (SELECT usuario_id FROM enlaces_cuenta WHERE expira > ?)").run(Date.now());
       const alias = 'web-' + crypto.randomBytes(10).toString('hex');
-      const account = db.prepare("INSERT INTO usuarios (usuario,nombre,rol,password_hash,email,registro_pendiente) VALUES (?,'Registro web','lector','',?,1) ON CONFLICT DO NOTHING RETURNING *").get(alias, email);
+      const account = db.prepare("INSERT INTO usuarios (usuario,nombre,rol,password_hash,email,registro_pendiente) VALUES (?,'Registro web',?,'',?,1) ON CONFLICT DO NOTHING RETURNING *").get(alias, role, email);
       if (account) await sendLink(db, account, 'registro');
     } catch (error) {
       if (!error.status) console.error('Error al preparar el registro:', error.code || error.name);
@@ -174,7 +180,7 @@ function complete(db, body) {
     if (token.tipo === 'alta_manual') {
       db.prepare('UPDATE usuarios SET password_hash = ?, alta_manual = 1 WHERE id = ?').run(passwordHash, token.usuario_id);
     } else {
-      db.prepare('UPDATE usuarios SET password_hash = ?, email_verificado = 1, nombre = COALESCE(?, nombre) WHERE id = ?').run(passwordHash, nombre, token.usuario_id);
+      db.prepare("UPDATE usuarios SET password_hash = ?, email_verificado = 1, nombre = COALESCE(?, nombre), registro_pendiente = CASE WHEN ? = 'registro' THEN 0 ELSE registro_pendiente END WHERE id = ?").run(passwordHash, nombre, token.tipo, token.usuario_id);
     }
     db.prepare('DELETE FROM enlaces_cuenta WHERE usuario_id = ?').run(token.usuario_id);
     db.prepare('DELETE FROM sesiones WHERE usuario_id = ?').run(token.usuario_id);
@@ -186,7 +192,7 @@ function complete(db, body) {
     db.exec('ROLLBACK');
     throw error;
   }
-  if (token.tipo === 'registro') return { mensaje: 'Su correo ya está verificado. Un administrador debe aprobar su cuenta antes de que pueda entrar. Le avisaremos por correo al aprobarla.', codigo: 'APROBACION_PENDIENTE' };
+  if (token.tipo === 'registro') return { mensaje: 'Su correo ya está verificado. Ya puede iniciar sesión.' };
   if (token.tipo === 'alta_manual') return token.registro_pendiente
     ? { mensaje: 'Su contraseña se guardó. Un administrador debe aprobar su cuenta antes de que pueda entrar.', codigo: 'APROBACION_PENDIENTE' }
     : { mensaje: 'Ya puede iniciar sesión con su nombre de usuario.' };

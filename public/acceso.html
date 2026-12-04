@@ -48,6 +48,7 @@
         <p class="turnstile-notice" id="managedAccess" hidden>Para crear una cuenta o recuperar el acceso, solicite un enlace a su administrador.</p>
       </form>
       <form method="post" action="/acceso" id="registerForm" hidden>
+        <label>Tipo de cuenta<select name="perfil" required><option value="lector">Cliente</option><option value="editor">Vendedor</option></select></label>
         <label>Correo electrónico<input name="email" type="email" autocomplete="email" autocapitalize="none" maxlength="254" required></label>
         <button class="button primary" type="submit">Enviar enlace de verificación</button>
         <a href="/acceso">Volver a iniciar sesión</a>

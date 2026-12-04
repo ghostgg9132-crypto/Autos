@@ -94,7 +94,8 @@ function seed() {
     const listings = (process.env.MARKET_DEMO_EMPTY === '1' ? [] : fleet).map((entry, index) => {
       const [seller, marca, modelo, anio, categoria, comuna, transmision, combustible, asientos, image, tarifa, precio, garantia, kilometros, descripcion] = entry;
       const publicado = true;
-      return market.saveListing(db, byName.get(seller), {
+      return market.saveListing(db, identities.find(user => user.rol === 'admin'), {
+        vendedor_id: byName.get(seller).id,
         marca, modelo, anio, categoria, comuna, transmision, combustible, asientos, descripcion,
         patente: 'ZZZX' + String(index + 1).padStart(2, '0'),
         foto_ejemplo: image || '', renta: tarifa > 0, venta: precio > 0,

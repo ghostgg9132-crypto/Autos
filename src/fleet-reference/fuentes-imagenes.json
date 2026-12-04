@@ -42,24 +42,26 @@
   {
     "id": "sonet",
     "busqueda": "Kia Sonet 2022",
-    "titulo": "2022 Kia Sonet GL 1.5AT gray front view in Brunei.jpg",
-    "autor": "AIMHO'S REBELLION 8490s",
-    "fuente": "https://commons.wikimedia.org/wiki/File:2022_Kia_Sonet_GL_1.5AT_gray_front_view_in_Brunei.jpg",
-    "licencia": "https://creativecommons.org/licenses/by-sa/4.0",
+    "titulo": "Ilustración de referencia · Kia Sonet 2022",
+    "autor": null,
+    "fuente": null,
+    "licencia": null,
     "archivo": "imagenes/sonet.jpg",
-    "nota": "Fotografía referencial; redimensionada y convertida a JPEG.",
-    "licencia_nombre": "CC BY-SA 4.0"
+    "nota": "Imagen generada para el catálogo. Referencia del modelo, no de la unidad ofrecida.",
+    "licencia_nombre": null,
+    "reemplaza_sha256": "d25db9cbbb3e2742a076b69fc0255cde8a9e0df333be50ca17fe239243d53463"
   },
   {
     "id": "seltos",
     "busqueda": "Kia Seltos 2022",
-    "titulo": "2022 Kia Seltos (gray, front).jpg",
-    "autor": "Ethan Llamas",
-    "fuente": "https://commons.wikimedia.org/wiki/File:2022_Kia_Seltos_(gray,_front).jpg",
-    "licencia": "https://creativecommons.org/licenses/by-sa/4.0",
+    "titulo": "Ilustración de referencia · Kia Seltos 2022",
+    "autor": null,
+    "fuente": null,
+    "licencia": null,
     "archivo": "imagenes/seltos.jpg",
-    "nota": "Fotografía referencial; redimensionada y convertida a JPEG.",
-    "licencia_nombre": "CC BY-SA 4.0"
+    "nota": "Imagen generada para el catálogo. Referencia del modelo, no de la unidad ofrecida.",
+    "licencia_nombre": null,
+    "reemplaza_sha256": "ae06a2c59b770255160d11e55a3881d7fa62a19f6c95602bf662586dfe9293bd"
   },
   {
     "id": "f150",
@@ -71,13 +73,14 @@
   {
     "id": "sm3",
     "busqueda": "Renault Samsung SM3",
-    "titulo": "20100801 renault samsung sm3 1.jpg",
-    "autor": "Chu",
-    "fuente": "https://commons.wikimedia.org/wiki/File:20100801_renault_samsung_sm3_1.jpg",
-    "licencia": "https://creativecommons.org/licenses/by-sa/3.0/",
+    "titulo": "Ilustración de referencia · Renault Samsung SM3",
+    "autor": null,
+    "fuente": null,
+    "licencia": null,
     "archivo": "imagenes/sm3.jpg",
-    "nota": "Fotografía referencial.",
-    "licencia_nombre": "CC BY-SA 3.0"
+    "nota": "Imagen generada para el catálogo. Referencia del modelo, no de la unidad ofrecida.",
+    "licencia_nombre": null,
+    "reemplaza_sha256": "578938c7d8372356fd9356fc3460430e03272bee4f21d23a2c85cd2990e03ec9"
   },
   {
     "id": "c350",
@@ -143,24 +146,26 @@
   {
     "id": "navara",
     "busqueda": "Nissan NP300 Navara 2018",
-    "titulo": "2018 Nissan Navara 2.5 VL Plus (17).jpg",
-    "autor": "Bindydad123",
-    "fuente": "https://commons.wikimedia.org/wiki/File:2018_Nissan_Navara_2.5_VL_Plus_(17).jpg",
-    "licencia": "https://creativecommons.org/licenses/by-sa/4.0",
+    "titulo": "Ilustración de referencia · Nissan NP300 Navara 2018",
+    "autor": null,
+    "fuente": null,
+    "licencia": null,
     "archivo": "imagenes/navara.jpg",
-    "nota": "Fotografía referencial; redimensionada y convertida a JPEG.",
-    "licencia_nombre": "CC BY-SA 4.0"
+    "nota": "Imagen generada para el catálogo. Referencia del modelo, no de la unidad ofrecida.",
+    "licencia_nombre": null,
+    "reemplaza_sha256": "8a7a2de6ff8cb4ba60ff811023115aeb254746910ee2e1e4ab9161063d63a170"
   },
   {
     "id": "ciaz",
     "busqueda": "Suzuki Ciaz 2018",
-    "titulo": "Suzuki Ciaz 1.4 GLX 2018.jpg",
-    "autor": "RL GNZLZ",
-    "fuente": "https://commons.wikimedia.org/wiki/File:Suzuki_Ciaz_1.4_GLX_2018.jpg",
-    "licencia": "https://creativecommons.org/licenses/by-sa/4.0",
+    "titulo": "Ilustración de referencia · Suzuki Ciaz 2018",
+    "autor": null,
+    "fuente": null,
+    "licencia": null,
     "archivo": "imagenes/ciaz.jpg",
-    "nota": "Fotografía referencial; redimensionada y convertida a JPEG.",
-    "licencia_nombre": "CC BY-SA 4.0"
+    "nota": "Imagen generada para el catálogo. Referencia del modelo, no de la unidad ofrecida.",
+    "licencia_nombre": null,
+    "reemplaza_sha256": "12cb269874fe3c4d79d293a0c44afcbb42526157635737e6571d3ce30debc92b"
   },
   {
     "id": "dokker",
@@ -190,13 +195,14 @@
   {
     "id": "bmw328",
     "busqueda": "2013 BMW 328i F30",
-    "titulo": "BMW 328i (F30) front.JPG",
-    "autor": "Tokumeigakarinoaoshima",
-    "fuente": "https://commons.wikimedia.org/wiki/File:BMW_328i_(F30)_front.JPG",
-    "licencia": "https://creativecommons.org/licenses/by-sa/3.0",
+    "titulo": "Ilustración de referencia · 2013 BMW 328i F30",
+    "autor": null,
+    "fuente": null,
+    "licencia": null,
     "archivo": "imagenes/bmw328.jpg",
-    "nota": "Fotografía referencial; redimensionada y convertida a JPEG.",
-    "licencia_nombre": "CC BY-SA 3.0"
+    "nota": "Imagen generada para el catálogo. Referencia del modelo, no de la unidad ofrecida.",
+    "licencia_nombre": null,
+    "reemplaza_sha256": "47449e4c29870c5274216aef1876a4962bd74699b49c9005ec96d59010003fb9"
   },
   {
     "id": "s560",

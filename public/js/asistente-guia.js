@@ -146,9 +146,9 @@
     const contact = 'mailto:' + email;
     const say = (es, english, label, englishLabel, path) => response(en ? english : es, path && [en ? englishLabel : label, path]);
     switch (id) {
-      case 'pending': return say('Tu cuenta solo puede ingresar después de que el administrador apruebe tu alta. Si ya definiste la contraseña, pide al administrador que revise tu solicitud. No necesitas volver a registrarte.', 'An administrator must approve your account before you can sign in. If you have set your password, ask them to check your request.', 'Ir al acceso', 'Sign in', links.login);
+      case 'pending': return say('Para una cuenta creada en el portal, basta verificar el correo. Si recibiste un alta manual o tu publicación está pendiente, el administrador debe revisarla.', 'If you registered on the site, verify your email. Manually enrolled accounts and pending listings still require admin review.', 'Ir al acceso', 'Sign in', links.login);
       case 'signup': return context.email === true
-        ? say('En Acceso elige Crear cuenta, completa los datos y confirma tu correo. Tu cuenta quedará pendiente hasta que el administrador la apruebe.', 'Select Create account, fill out the form and verify your email. Your account then needs approval.', 'Crear cuenta', 'Create account', links.login + '#registrar')
+        ? say('En Acceso elige Crear cuenta y selecciona Cliente o Vendedor. Confirma tu correo y elige una contraseña para iniciar sesión.', 'Select Create account and choose Customer or Seller. Verify your email and set a password to sign in.', 'Crear cuenta', 'Create account', links.login + '#registrar')
         : say('Por ahora, pide un enlace de alta al administrador o a tu contacto de la empresa. Abre el enlace y define tu contraseña. Después, tu cuenta quedará pendiente de aprobación.', 'Ask the administrator or your company contact for an invitation link. Set your password and wait for approval.', 'Contactar', 'Contact us', contact);
       case 'recovery': return context.email === true
         ? say('En Acceso elige Olvidé mi contraseña y escribe el correo asociado a tu cuenta. Si te llega un enlace, úsalo para elegir una clave nueva.', 'Select Forgot password and enter the email linked to your account. Use the recovery link to set a new password.', 'Recuperar acceso', 'Recover access', links.login + '#recuperar')

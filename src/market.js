@@ -1,13 +1,20 @@
 const { randomBytes } = require('node:crypto');
 const auth = require('./auth');
 const payments = require('./market-payments');
-const { validEmail } = require('./config');
+const { validEmail, contact } = require('./config');
+const mail = require('./mail');
 const companies = require('./companies');
 
 const categories = ['Citycar','Hatchback','Sedán','SUV','Crossover','Station wagon','Coupé','Convertible','Deportivo','Lujo',
   'Camioneta','Todoterreno 4x4','Van de pasajeros','Minibús','Bus','Furgón de carga','Camión ligero','Camión pesado',
   'Motorhome','Vehículo accesible','Moto','Scooter','Bicicleta','Bicicleta eléctrica','Otro'];
-const comunas = ['Santiago','Pudahuel','Providencia','Las Condes','Ñuñoa','Maipú','La Florida','Vitacura','Lo Barnechea','Renca',
+const santiago = ['Alhué','Buin','Calera de Tango','Cerrillos','Cerro Navia','Colina','Conchalí','Curacaví','El Bosque','El Monte',
+  'Estación Central','Huechuraba','Independencia','Isla de Maipo','La Cisterna','La Florida','La Granja','La Pintana','La Reina',
+  'Lampa','Las Condes','Lo Barnechea','Lo Espejo','Lo Prado','Macul','Maipú','María Pinto','Melipilla','Ñuñoa','Padre Hurtado',
+  'Paine','Pedro Aguirre Cerda','Peñaflor','Peñalolén','Pirque','Providencia','Pudahuel','Puente Alto','Quilicura','Quinta Normal',
+  'Recoleta','Renca','San Bernardo','San Joaquín','San José de Maipo','San Miguel','San Pedro','San Ramón','Santiago','Talagante',
+  'Tiltil','Vitacura'];
+const comunas = [...santiago,
   'Valparaíso','Viña del Mar','La Serena','Coquimbo','Iquique','Antofagasta','Calama','Copiapó','Rancagua','Talca','Chillán',
   'Concepción','Talcahuano','Temuco','Valdivia','Osorno','Puerto Montt','Puerto Varas','Coyhaique','Punta Arenas','Arica'];
 const photos = ['compacto','suv','camioneta','van','electrico','moto'];
@@ -55,9 +62,19 @@ function init(db) {
     CREATE TABLE IF NOT EXISTS fotos_mercado (
       publicacion_id INTEGER PRIMARY KEY REFERENCES publicaciones(id), foto BLOB NOT NULL, actualizado INTEGER NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS solicitudes_arriendo (
+      id TEXT PRIMARY KEY, publicacion_id INTEGER NOT NULL REFERENCES publicaciones(id),
+      cliente_id INTEGER NOT NULL REFERENCES usuarios(id), vendedor_id INTEGER NOT NULL REFERENCES usuarios(id),
+      vehiculo TEXT NOT NULL, nombre TEXT NOT NULL, correo TEXT NOT NULL, telefono TEXT NOT NULL,
+      comuna TEXT NOT NULL, desde TEXT NOT NULL, hasta TEXT NOT NULL, creado INTEGER NOT NULL,
+      UNIQUE(cliente_id,publicacion_id,comuna,desde,hasta)
+    );
   `);
   companies.init(db);
   const columns = db.prepare('PRAGMA table_info(publicaciones)').all();
+  if (!columns.some(column => column.name === 'revision_pendiente')) {
+    db.exec("ALTER TABLE publicaciones ADD COLUMN revision_pendiente INTEGER NOT NULL DEFAULT 0");
+  }
   if (!columns.some(column => column.name === 'tarifa_usd')) {
     db.exec("ALTER TABLE publicaciones ADD COLUMN tarifa_usd INTEGER NOT NULL DEFAULT 0");
   }
@@ -161,7 +178,7 @@ function saveListing(db, user, b, id) {
   }
   const values = [empresa, patente, marca, modelo, number(b.anio, 'el año', 1900, new Date().getFullYear() + 2),
     categoria, comuna, transmision, combustible, number(b.asientos ?? 1, 'los asientos', 0, 90),
-    text(b.descripcion ?? '', 'la descripción', 1600, 0), foto, renta, venta, tarifa, usd, reference, precio, garantia, kilometros, flag(b.publicado)];
+    text(b.descripcion ?? '', 'la descripción', 1600, 0), foto, renta, venta, tarifa, usd, reference, precio, garantia, kilometros, user.rol === 'admin' ? flag(b.publicado) : 0];
   return atomic(db, () => {
     if (!db.prepare("SELECT id FROM usuarios WHERE id=? AND activo=1 AND rol IN ('admin','editor') AND registro_pendiente=0 AND (email_verificado=1 OR alta_manual=1)").get(vendedor)) {
       throw fail(400, 'Seleccione un vendedor activo.');
@@ -179,6 +196,7 @@ function saveListing(db, user, b, id) {
         asientos,descripcion,foto_ejemplo,renta,venta,tarifa,tarifa_usd,referencia_tarifa,precio,garantia,kilometros,publicado,creado,actualizado)
         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(vendedor, ...values, now, now).lastInsertRowid);
     }
+    db.prepare('UPDATE publicaciones SET revision_pendiente=? WHERE id=?').run(user.rol === 'editor' ? flag(b.publicado) : 0, id);
     auth.log(db, user, previous ? 'Editó publicación comercial' : 'Creó publicación comercial', String(id));
     return viewListing(dbListing(db, id), true);
   });
@@ -215,13 +233,25 @@ function catalog(db, query) {
   const visible = published.filter(row => {
     if (query.categoria && row.categoria !== query.categoria) return false;
     if (query.empresa && String(row.empresa_id || '') !== String(query.empresa)) return false;
-    if (query.comuna && row.comuna !== query.comuna) return false;
+    if (query.comuna && !santiago.includes(query.comuna) && row.comuna !== query.comuna) return false;
     if (search && !searchable([row.marca,row.modelo,row.comuna,row.categoria].join(' ')).includes(search)) return false;
     if (query.tipo === 'venta') return row.venta && !busy(db, row.id, 'venta');
     if (query.tipo === 'arriendo' && !row.renta) return false;
-    return !period || (row.renta && !busy(db, row.id, 'arriendo', period.from, period.to));
+    if (period) return row.renta && !busy(db, row.id, 'arriendo', period.from, period.to);
+    if (query.tipo !== 'arriendo') return true;
+    const start = today();
+    const tomorrow = new Date(Date.parse(start + 'T00:00Z') + ONE_DAY).toISOString().slice(0,10);
+    return !busy(db, row.id, 'arriendo', start, tomorrow);
   });
-  return { vehiculos: visible.map(row => viewListing(row)), categorias: categories,
+  const distinct = new Map();
+  for (const row of visible) {
+    const key = searchable([row.marca,row.modelo,row.anio].join('|').replace(/\s+/g,' '));
+    const price = vehicle => query.tipo === 'venta' ? vehicle.precio : vehicle.tarifa;
+    const previous = distinct.get(key);
+    if (!previous || price(row) < price(previous.row)) distinct.set(key,{ row, count:(previous?.count || 0) + 1 });
+    else previous.count++;
+  }
+  return { vehiculos: [...distinct.values()].map(({row,count}) => ({ ...viewListing(row), unidades_disponibles:count })), categorias: categories,
     comunas: [...new Set([...comunas, ...published.map(row => row.comuna)])].sort((a,b) => a.localeCompare(b,'es')),
     empresas: [...new Map(published.filter(row=>row.empresa_id && row.empresa_nombre).map(row=>[row.empresa_id,{id:row.empresa_id,nombre:row.empresa_nombre}])).values()],
     proveedores: payments.available().map(id => ({ id, nombre: payments.gateways[id] })), modo: payments.mode, hoy: today() };
@@ -231,6 +261,48 @@ function publicListing(db, id) {
   const row = dbListing(db, id);
   if (!row?.publicado || !row.vendedor_activo || row.retirado) throw fail(404, 'La publicación ya no está disponible.');
   return viewListing(row);
+}
+
+async function requestRental(db, user, body) {
+  if (user.rol !== 'lector' || !user.email_verificado || !validEmail(user.email)) {
+    throw fail(403, 'Inicie sesión como Cliente con un correo verificado para solicitar un arriendo.');
+  }
+  if (!mail.configured) throw fail(503, 'El envío de solicitudes no está disponible temporalmente.');
+  const id = number(body.publicacion_id, 'el vehículo', 1, Number.MAX_SAFE_INTEGER);
+  const { from, to } = dates(body.desde, body.hasta);
+  const name = text(body.nombre, 'el nombre completo', 120, 2);
+  const tel = text(body.telefono, 'el teléfono', 24, 7);
+  if (!/^\+?[0-9() -]+$/.test(tel) || !/^\d{8,15}$/.test(tel.replace(/\D/g,''))) throw fail(400, 'Ingrese un teléfono de 8 a 15 dígitos.');
+  const saved = atomic(db, () => {
+    const listing = publicListing(db, id);
+    const commune = option(body.comuna || listing.comuna, [...santiago, listing.comuna], 'la comuna de entrega');
+    if (!listing.renta || busy(db,id,'arriendo',from,to)) throw fail(409, 'El vehículo ya no está disponible en esas fechas.');
+    const company = db.prepare('SELECT email FROM empresas_mercado WHERE id=?').get(listing.empresa_id)?.email || contact;
+    if (!validEmail(company)) throw fail(503, 'La empresa todavía no tiene correo de contacto para solicitudes.');
+    const code = 'SA-' + randomBytes(12).toString('hex');
+    const vehicle = listing.marca + ' ' + listing.modelo;
+    const inserted = db.prepare(`INSERT INTO solicitudes_arriendo VALUES (?,?,?,?,?,?,?,?,?,?,?,?)
+      ON CONFLICT(cliente_id,publicacion_id,comuna,desde,hasta) DO NOTHING`)
+      .run(code,id,user.id,listing.vendedor_id,vehicle,name,user.email,tel,commune,from,to,Date.now());
+    const prior = inserted.changes ? null : db.prepare('SELECT id FROM solicitudes_arriendo WHERE cliente_id=? AND publicacion_id=? AND comuna=? AND desde=? AND hasta=?').get(user.id,id,commune,from,to);
+    return { code: prior?.id || code, duplicate: Boolean(prior), company, vehicle, commune };
+  });
+  if (saved.duplicate) return { id:saved.code, duplicada:true };
+  const summary = `Solicitud ${saved.code}\nVehículo: ${saved.vehicle}\nComuna de entrega: ${saved.commune}\nRetiro: ${from}\nDevolución: ${to}`;
+  const results = await Promise.allSettled([
+    mail.send(user.email, 'Recibimos tu solicitud de arriendo', summary + '\nLa empresa confirmará disponibilidad, modalidad de entrega y precio final.'),
+    mail.send(saved.company, 'Nueva solicitud de arriendo', summary + `\nCliente: ${name}\nCorreo: ${user.email}\nTeléfono: ${tel}`),
+  ]);
+  const sent = results.every(result => result.status === 'fulfilled');
+  if (!sent) console.error('No se enviaron todos los avisos de solicitud:', saved.code);
+  return { id:saved.code, correos_enviados:sent };
+}
+
+function rentalRequests(db, user) {
+  const where = { cliente:' WHERE cliente_id=?', vendedor:' WHERE vendedor_id=?' };
+  const scope = user.rol === 'admin' ? '' : where[user.rol === 'editor' ? 'vendedor' : 'cliente'];
+  return db.prepare('SELECT id,vehiculo,nombre,correo,telefono,comuna,desde,hasta,creado FROM solicitudes_arriendo' + scope + ' ORDER BY creado DESC LIMIT 150')
+    .all(...(scope ? [user.id] : []));
 }
 
 function reserve(db, user, body) {
@@ -244,10 +316,11 @@ function reserve(db, user, body) {
   return atomic(db, () => {
     const listing = publicListing(db, listingId);
     if ((type === 'arriendo' && !listing.renta) || (type === 'venta' && !listing.venta)) throw fail(409, 'El vehículo no ofrece esa modalidad.');
+    const commune = type === 'arriendo' ? option(body.comuna || listing.comuna, [...santiago, listing.comuna], 'la comuna de entrega') : listing.comuna;
     if (type === 'arriendo' && listing.referencia_tarifa) throw fail(409, 'Solicite una cotización definitiva antes de reservar este vehículo.');
     const now = Date.now();
     const existing = db.prepare(`SELECT id FROM pedidos_mercado WHERE comprador_id=? AND publicacion_id=? AND tipo=?
-      AND desde IS ? AND hasta IS ? AND vence>? AND estado IN ('reservada','pago_pendiente','rechazada')`).get(user.id, listingId, type, from, to, now);
+      AND comuna=? AND desde IS ? AND hasta IS ? AND vence>? AND estado IN ('reservada','pago_pendiente','rechazada')`).get(user.id, listingId, type, commune, from, to, now);
     if (existing) return getOrder(db, user, existing.id);
     if (busy(db, listingId, type, from, to)) throw fail(409, 'El vehículo ya está reservado en las fechas indicadas o se está procesando su venta.');
     const open = db.prepare("SELECT COUNT(*) AS count FROM pedidos_mercado WHERE comprador_id=? AND vence>? AND estado IN ('reservada','pago_pendiente','rechazada')").get(user.id, now).count;
@@ -255,7 +328,7 @@ function reserve(db, user, body) {
     const unit = type === 'arriendo' ? listing.tarifa : listing.precio;
     db.prepare(`INSERT INTO pedidos_mercado(id,publicacion_id,vendedor_id,comprador_id,tipo,vehiculo,comuna,desde,hasta,dias,unitario,total,garantia,estado,creado,vence)
       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,'reservada',?,?)`).run(id, listing.id, listing.vendedor_id, user.id, type,
-      listing.marca + ' ' + listing.modelo, listing.comuna, from, to, days, unit, unit * days, type === 'arriendo' ? listing.garantia : 0, now, now + hold);
+      listing.marca + ' ' + listing.modelo, commune, from, to, days, unit, unit * days, type === 'arriendo' ? listing.garantia : 0, now, now + hold);
     return getOrder(db, user, id);
   });
 }
@@ -431,8 +504,11 @@ function savePhoto(db,user,id,bytes) {
   const listing = ownerOf(db,user,id);
   if (listing.retirado) throw fail(409, 'La publicación ya fue vendida.');
   if (!jpegFits(bytes)) throw fail(400,'Suba una fotografía JPEG de hasta 3000 × 3000 píxeles.');
-  db.prepare(`INSERT INTO fotos_mercado VALUES (?,?,?) ON CONFLICT(publicacion_id)
-    DO UPDATE SET foto=excluded.foto, actualizado=excluded.actualizado`).run(id,bytes,Date.now());
+  atomic(db, () => {
+    db.prepare(`INSERT INTO fotos_mercado VALUES (?,?,?) ON CONFLICT(publicacion_id)
+      DO UPDATE SET foto=excluded.foto, actualizado=excluded.actualizado`).run(id,bytes,Date.now());
+    if (user.rol === 'editor' && listing.publicado) db.prepare('UPDATE publicaciones SET publicado=0,revision_pendiente=1 WHERE id=?').run(id);
+  });
   return viewListing(dbListing(db,id),true);
 }
 
@@ -456,5 +532,5 @@ function sellers(db,user) {
   return db.prepare("SELECT id,nombre FROM usuarios WHERE rol IN ('admin','editor') AND activo=1 AND registro_pendiente=0 AND (email_verificado=1 OR alta_manual=1) AND length(password_hash)>0 ORDER BY nombre").all();
 }
 
-module.exports = { init, categories, comunas, catalog, publicListing, saveListing, reserve, allOrders, getOrder,
+module.exports = { init, categories, comunas, catalog, publicListing, saveListing, reserve, requestRental, rentalRequests, allOrders, getOrder,
   startPayment, simulate, cancel, refreshPayment, receipt, handoff, writeOutcome, savePhoto, photo, ownListings, sellers };

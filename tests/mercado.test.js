@@ -144,6 +144,11 @@ test('Catálogo, permisos por cuenta y pagos de arriendo y compra', { timeout: 5
     cookie: seller, method: 'PUT', body: { ...newListing, publicado: true, tarifa: 38900 },
   });
   assert.equal(published.data.tarifa, 38900);
+  assert.equal(published.data.revision_pendiente, 1);
+  await call(market + '/vehiculos/' + created.data.id, { code: 404 });
+  await call(market + '/vehiculos/' + created.data.id, {
+    cookie: admin, method: 'PUT', body: { ...newListing, publicado: true, tarifa: 38900 },
+  });
   const publicState = await call(market + '/vehiculos/' + created.data.id);
   assert.equal(publicState.data.precio, 13990000);
   assert.ok(!Object.hasOwn(publicState.data, 'patente'));
