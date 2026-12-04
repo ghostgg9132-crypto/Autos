@@ -184,14 +184,14 @@ function renderCatalog() {
   $('#catalogTitle').textContent = mode === 'venta' ? 'Vehículos en venta' : 'Vehículos en arriendo';
   $('#vehicleList').innerHTML = items.length ? items.map(item => `
     <article class="vehicle-card">
-      <div class="card-media"><img data-fallback src="${imageSource(item.foto)}" alt="${esc(vehicleName(item))}" loading="lazy">
+      <div class="card-media"><img data-fallback src="${imageSource(item.foto)}" alt="${esc(item.nombre_catalogo || vehicleName(item))}" loading="lazy">
         <span class="category-label">${esc(item.categoria)}</span></div>
       <div class="card-content">
-        <h3>${esc(vehicleName(item))}</h3><span class="card-location">${esc(item.anio)}${item.unidades_disponibles > 1 ? ' · ' + esc(item.unidades_disponibles) + ' unidades disponibles' : ''}</span>
+        <h3>${esc(item.nombre_catalogo || vehicleName(item))}</h3><span class="card-location">${item.unidades_disponibles > 1 ? esc(item.unidades_disponibles) + ' unidades disponibles' : esc(item.anio)}</span>
         <ul class="card-specs" aria-label="Características">${specs(item)}</ul>
-        <div class="card-price"><div><strong class="price-amount">${price(displayedPrice(item))}</strong>
+        <div class="card-price"><div><strong class="price-amount">${item.unidades_disponibles > 1 ? 'Desde ' : ''}${price(displayedPrice(item))}</strong>
           <span class="price-note">${mode === 'arriendo' && item.tarifa_usd ? 'CLP · ' + esc(usd(item.tarifa_usd)) + ' · ' : ''}${mode === 'venta' ? 'total' : '/ día'}${mode === 'arriendo' && item.referencia_tarifa ? ' · Referencial' : ''}</span></div>
-          <button type="button" class="btn btn-outline btn-small" data-vehicle="${esc(item.id)}" aria-label="Ver ficha de ${esc(vehicleName(item))}">Ver ficha</button></div>
+          <button type="button" class="btn btn-outline btn-small" data-vehicle="${esc(item.id)}" aria-label="Ver ficha de ${esc(item.nombre_catalogo || vehicleName(item))}">Ver ficha</button></div>
       </div>
     </article>`).join('') : empty('No encontramos vehículos', 'Prueba con otra ubicación, categoría o fechas.',
     '<button class="btn btn-outline" type="button" data-clear-search>Quitar filtros</button>');
@@ -268,7 +268,12 @@ function details(item, selected) {
   const kind = selected === 'venta' && item.venta ? 'venta' : item.renta ? 'arriendo' : 'venta';
   const rent = kind === 'arriendo';
   activeVehicle = item;
+  const family = !accountPage && kind === mode && market.vehiculos.find(group => group.opciones?.some(option => option.id === item.id));
+  const choices = family?.opciones || [];
   openModal(vehicleName(item), `
+    ${choices.length > 1 ? `<div class="editor-grid"><label>Versión disponible<select id="vehicleVariant">
+      ${valueOptions(choices.map((option,index) => [option.id, [option.modelo,option.anio,option.empresa,price(option.valor), 'Unidad ' + (index+1)].filter(Boolean).join(' · ')]),item.id)}
+      </select></label></div>` : ''}
     <div class="detail-grid"><div class="detail-photo"><img data-fallback src="${imageSource(item.foto)}" alt="${esc(vehicleName(item))}"></div>
       <div class="detail-copy"><p class="eyebrow">${esc(item.categoria)}</p><h3>${esc(item.anio)} · ${esc(item.comuna)}</h3>
         <ul class="detail-specs" aria-label="Características">${specs(item)}</ul>
@@ -279,6 +284,7 @@ function details(item, selected) {
     ${item.venta && item.renta ? `<div class="section-actions"><button class="btn btn-text" type="button" data-detail-mode="${rent ? 'venta' : 'arriendo'}">
     ${rent ? 'Ver precio de compra' : 'Ver precio de arriendo'}</button></div>` : ''}
     ${bookingForm(item, kind)}`);
+  $('#vehicleVariant')?.addEventListener('change', event => openVehicle(event.target.value));
   const form = $('#bookingForm');
   function quote() {
     const inputs = new FormData(form);

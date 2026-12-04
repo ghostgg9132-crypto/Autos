@@ -106,13 +106,14 @@
   {
     "id": "yaris_sport",
     "busqueda": "Toyota Yaris Sport 2009",
-    "titulo": "Toyota Yaris Sport 1.3 XLi 2009 (12489308133).jpg",
-    "autor": "order_242 from Chile",
-    "fuente": "https://commons.wikimedia.org/wiki/File:Toyota_Yaris_Sport_1.3_XLi_2009_(12489308133).jpg",
-    "licencia": "https://creativecommons.org/licenses/by-sa/2.0",
+    "titulo": "Ilustración de referencia · Toyota Yaris Sport 2009",
+    "autor": null,
+    "fuente": null,
+    "licencia": null,
     "archivo": "imagenes/yaris_sport.jpg",
-    "nota": "Fotografía referencial; redimensionada y convertida a JPEG.",
-    "licencia_nombre": "CC BY-SA 2.0"
+    "nota": "Imagen generada para el catálogo. Referencia del modelo, no de la unidad ofrecida.",
+    "licencia_nombre": null,
+    "reemplaza_sha256": "6e413c4bc78cd613af7dfbae34b4298312c6ee25cc8857ec9be5439612fd90ea"
   },
   {
     "id": "corolla",
@@ -258,13 +259,14 @@
   {
     "id": "dzire",
     "busqueda": "Suzuki Swift Dzire 2017",
-    "titulo": "Suzuki Swift Dzire (53423685616).jpg",
-    "autor": "Jason Lawrence from New York",
-    "fuente": "https://commons.wikimedia.org/wiki/File:Suzuki_Swift_Dzire_(53423685616).jpg",
-    "licencia": "https://creativecommons.org/licenses/by/2.0",
+    "titulo": "Ilustración de referencia · Suzuki Swift Dzire 2017",
+    "autor": null,
+    "fuente": null,
+    "licencia": null,
     "archivo": "imagenes/dzire.jpg",
-    "nota": "Fotografía referencial; redimensionada y convertida a JPEG.",
-    "licencia_nombre": "CC BY 2.0"
+    "nota": "Imagen generada para el catálogo. Referencia del modelo, no de la unidad ofrecida.",
+    "licencia_nombre": null,
+    "reemplaza_sha256": "b65b84cc1d92577817abf4236b19be8985c20d42dfc92674383ff0ade1beded5"
   },
   {
     "id": "golf",

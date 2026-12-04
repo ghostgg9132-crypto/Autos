@@ -37,6 +37,16 @@ test('Empresas: RUT, permisos, asignación y filtros del catálogo',()=>{
   assert.equal(market.catalog(db,{empresa:String(saved.id)}).vehiculos.length,1);
   assert.equal(market.catalog(db,{comuna:'Vitacura',tipo:'arriendo'}).vehiculos.length,1);
   assert.equal(market.catalog(db,{empresa:'9999'}).vehiculos.length,0);
+  const variant={...listing,marca:'Suzuki',categoria:'Sedán',empresa_id:saved.id,vendedor_id:seller.id,tarifa:30000};
+  const ciazGL=market.saveListing(db,admin,{...variant,modelo:'CIAZ GL 1.4 AUT',anio:2016,patente:'CIAZ01'});
+  const ciazGLX=market.saveListing(db,admin,{...variant,modelo:'CIAZ GLX 1.4 AUT',anio:2018,patente:'CIAZ02',tarifa:31000});
+  const catalog=market.catalog(db,{comuna:'Vitacura',tipo:'arriendo',q:'ciaz'});
+  assert.equal(catalog.vehiculos.length,1);
+  assert.equal(catalog.vehiculos[0].nombre_catalogo,'Suzuki Ciaz');
+  assert.equal(catalog.vehiculos[0].unidades_disponibles,2);
+  assert.deepEqual(catalog.vehiculos[0].opciones.map(option=>option.id),[ciazGL.id,ciazGLX.id]);
+  assert.deepEqual(catalog.vehiculos[0].opciones.map(option=>option.anio),[2016,2018]);
+  assert.ok(catalog.vehiculos[0].opciones.every(option=>!Object.hasOwn(option,'patente')));
   assert.throws(()=>companies.save(db,admin,{...company,vendedor_id:other.id},saved.id),/publicaciones asociadas/);
  } finally {db.close();}
 });

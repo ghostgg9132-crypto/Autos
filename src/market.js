@@ -4,6 +4,7 @@ const payments = require('./market-payments');
 const { validEmail, contact } = require('./config');
 const mail = require('./mail');
 const companies = require('./companies');
+const { photoKey } = require('./fleet-reference/reference');
 
 const categories = ['Citycar','Hatchback','Sedán','SUV','Crossover','Station wagon','Coupé','Convertible','Deportivo','Lujo',
   'Camioneta','Todoterreno 4x4','Van de pasajeros','Minibús','Bus','Furgón de carga','Camión ligero','Camión pesado',
@@ -25,6 +26,23 @@ const clock = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Santiago', y
 const today = () => clock.format(new Date());
 const fail = (status, message) => Object.assign(new Error(message), { status });
 const searchable = value => value.normalize('NFD').replace(/\p{Mark}/gu,'').toLocaleLowerCase('es-CL');
+const familyLabels = {
+  partner:'Peugeot Partner', dzire:'Suzuki Swift Dzire', swift:'Suzuki Swift', rav4:'Toyota RAV4',
+  actyon:'SsangYong Actyon Sports', sonet:'Kia Sonet', seltos:'Kia Seltos', f150:'Ford F-150',
+  sm3:'Samsung SM3', c350:'Mercedes-Benz C350', c180:'Mercedes-Benz C180', voyage:'Volkswagen Voyage',
+  yaris_sport:'Toyota Yaris Sport', yaris_sedan:'Toyota Yaris Sedán', corolla:'Toyota Corolla',
+  ml350:'Mercedes-Benz ML 350', bmw316:'BMW 316i', navara:'Nissan NP300 Navara', ciaz:'Suzuki Ciaz',
+  dokker:'Renault Dokker', cayenne:'Porsche Cayenne', explorer:'Ford Explorer', bmw328:'BMW 328i',
+  s560:'Mercedes-Benz S560', hunter:'Changan Hunter', dfsk500:'DFSK 500', symbol:'Renault Symbol',
+  golf:'Volkswagen Golf', s1000rr:'BMW S 1000 RR', corolla_cross:'Toyota Corolla Cross', yaris_cross:'Toyota Yaris Cross'
+};
+
+function listingFamily(row) {
+  const cross = searchable(row.modelo).match(/\b(corolla|yaris)\s+cross\b/);
+  const image = cross ? cross[1] + '_cross' : photoKey(row);
+  const family = image === 'rav4_2021' ? 'rav4' : image;
+  return { key:family || searchable(row.modelo).replace(/[^a-z0-9]+/g,' ').trim(), label:familyLabels[family] || '' };
+}
 
 function init(db) {
   db.exec(`
@@ -244,14 +262,20 @@ function catalog(db, query) {
     return !busy(db, row.id, 'arriendo', start, tomorrow);
   });
   const distinct = new Map();
+  const price = row => query.tipo === 'venta' ? row.precio : row.tarifa;
   for (const row of visible) {
-    const key = searchable([row.marca,row.modelo,row.anio].join('|').replace(/\s+/g,' '));
-    const price = vehicle => query.tipo === 'venta' ? vehicle.precio : vehicle.tarifa;
-    const previous = distinct.get(key);
-    if (!previous || price(row) < price(previous.row)) distinct.set(key,{ row, count:(previous?.count || 0) + 1 });
-    else previous.count++;
+    const { key:family, label } = listingFamily(row);
+    const key = searchable(row.marca).replace(/[^a-z0-9]/g,'') + ':' + family;
+    if (!distinct.has(key)) distinct.set(key,{ rows:[], label });
+    distinct.get(key).rows.push(row);
   }
-  return { vehiculos: [...distinct.values()].map(({row,count}) => ({ ...viewListing(row), unidades_disponibles:count })), categorias: categories,
+  const grouped = [...distinct.values()].map(({rows,label}) => {
+    rows.sort((a,b) => price(a)-price(b) || b.anio-a.anio || a.id-b.id);
+    return { ...viewListing(rows[0]), nombre_catalogo:rows.length > 1 && label ? label : '',
+      unidades_disponibles:rows.length, opciones:rows.map(row => ({ id:row.id, modelo:row.modelo, anio:row.anio,
+        empresa:row.empresa_nombre, valor:price(row) })) };
+  });
+  return { vehiculos: grouped, categorias: categories,
     comunas: [...new Set([...comunas, ...published.map(row => row.comuna)])].sort((a,b) => a.localeCompare(b,'es')),
     empresas: [...new Map(published.filter(row=>row.empresa_id && row.empresa_nombre).map(row=>[row.empresa_id,{id:row.empresa_id,nombre:row.empresa_nombre}])).values()],
     proveedores: payments.available().map(id => ({ id, nombre: payments.gateways[id] })), modo: payments.mode, hoy: today() };
