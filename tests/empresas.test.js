@@ -50,6 +50,9 @@ test('Empresas: RUT, permisos, asignación y filtros del catálogo',()=>{
   assert.ok(catalog.vehiculos[0].opciones.every(option=>!Object.hasOwn(option,'patente')));
   const occupied={...variant,marca:'BMW',modelo:'640i',categoria:'Coupé',anio:2013,tarifa:0,arrendado:true};
   const bmw=market.saveListing(db,admin,occupied);
+  const secondRented=market.saveListing(db,admin,{...occupied,marca:'Kia',modelo:'Rio',categoria:'Sedán',anio:2025,tarifa:35000});
+  const rentalCatalog=market.catalog(db,{tipo:'arriendo'}).vehiculos;
+  assert.deepEqual(rentalCatalog.map(row=>row.id),[ciazGL.id,created.id,secondRented.id,bmw.id]);
   const overview=market.catalog(db,{tipo:'arriendo',q:'640i'}).vehiculos;
   assert.equal(overview[0].arrendado,1);
   assert.equal(overview[0].unidades_disponibles,0);

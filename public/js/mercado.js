@@ -242,9 +242,11 @@ function renderCatalog() {
   const order = $('#catalogSort').value;
   const items = market.vehiculos.slice();
   const displayedPrice = item => Number(mode === 'venta' ? item.precio : item.tarifa);
-  const quotable = item => !(mode === 'arriendo' && item.arrendado) && displayedPrice(item) > 0;
+  const rented = item => mode === 'arriendo' && Boolean(item.arrendado);
+  const quotable = item => !rented(item) && displayedPrice(item) > 0;
   if (order === 'price') items.sort((a, b) => Number(quotable(b))-Number(quotable(a)) || displayedPrice(a)-displayedPrice(b));
   if (order === 'year') items.sort((a, b) => Number(b.anio) - Number(a.anio));
+  items.sort((a, b) => Number(rented(a)) - Number(rented(b)));
   $('#catalogCount').textContent = items.length === 1 ? '1 vehículo encontrado' : `${items.length} vehículos encontrados`;
   $('#catalogTitle').textContent = mode === 'venta' ? 'Vehículos en venta' : 'Vehículos en arriendo';
   const emptyCatalog = mode === 'venta'

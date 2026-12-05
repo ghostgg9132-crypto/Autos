@@ -338,7 +338,7 @@ function catalog(db, query) {
     return { ...viewListing(rows[0]), nombre_catalogo:rows.length > 1 && label ? label : '',
       unidades_disponibles:rows.filter(quotable).length, opciones:rows.map(row => ({ id:row.id, modelo:row.modelo, anio:row.anio, arrendado:row.arrendado,
         empresa:row.empresa_nombre, valor:price(row) })) };
-  });
+  }).sort((a,b) => a.arrendado - b.arrendado);
   return { vehiculos: grouped, categorias: categories,
     comunas,
     cotizacion_directa:true, entrega_arriendo:entregaArriendo,
