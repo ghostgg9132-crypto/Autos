@@ -140,3 +140,24 @@ test('Una cotización nueva invalida los avisos anteriores pendientes', async t 
   assert.equal(outbox.statuses(db,folio,1)[0].estado,'omitida');
   assert.equal(outbox.statuses(db,folio,2)[0].estado,'enviada');
 });
+
+test('Un acuse SMTP incierto queda en soporte sin repetir el envío', async t => {
+  const db = fixtureDb();
+  t.after(() => db.close());
+  let calls = 0;
+  const dispatcher = outbox.createDispatcher(db,() => ({ to:'prueba@example.com',data:{} }), {
+    send:async () => {
+      calls++;
+      throw Object.assign(new Error('Conexión cerrada al esperar el acuse'),{deliveryUncertain:true});
+    }
+  });
+  outbox.enqueue(db,folio,'cotizacion',1);
+  await dispatcher.deliver();
+  outbox.enqueue(db,folio,'cotizacion',1);
+  await dispatcher.deliver();
+  const [notice] = outbox.failures(db);
+  assert.equal(notice.causa,'ENVIO_SIN_CONFIRMACION');
+  assert.equal(notice.puede_reintentar,false);
+  assert.throws(()=>outbox.manualRetry(db,folio,'cotizacion',1),{status:409});
+  assert.equal(calls,1);
+});

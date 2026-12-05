@@ -25,7 +25,10 @@ async function send(to, kind, data, { notificationId } = {}) {
     await transport.sendMail({ from: { name: marca, address: SMTP_FROM }, to, ...message, messageId });
   } catch (error) {
     console.error('Error de envío SMTP:', error.code || 'SMTP');
-    throw Object.assign(new Error('No se pudo enviar el correo. Intente de nuevo en unos minutos.'), { status: 503 });
+    const beforeData = ['EDNS','EAUTH'].includes(error.code) || /^connect (ECONNREFUSED|ENETUNREACH|EHOSTUNREACH)\b/.test(error.message || '') ||
+      /^(EHLO|HELO|STARTTLS|AUTH|MAIL FROM|RCPT TO)/.test(error.command || '');
+    const deliveryUncertain = !error.responseCode && !beforeData;
+    throw Object.assign(new Error('No se pudo confirmar el envío del correo.'), { status:503, deliveryUncertain });
   }
 }
 module.exports = { configured, send, verify: () => transport ? transport.verify() : Promise.reject(new Error('Configure SMTP primero.')) };

@@ -13,29 +13,29 @@ const users = [
 
 const fleet = [
   ['vendedor-demo', 'Kia', 'Morning', 2024, 'Citycar', 'Santiago', 'Manual', 'Bencina', 5, 'compacto', 24900, 0, 120000, 250,
-    'Auto compacto para moverse por Santiago. Entrega en punto acordado dentro de la comuna. Incluye aire acondicionado y conexión Bluetooth.'],
+    'El Kia Morning tiene una carrocería compacta de uso urbano.'],
   ['vendedor-demo', 'Toyota', 'Corolla Cross', 2025, 'SUV', 'Santiago', 'Automática', 'Híbrido', 5, 'suv', 44900, 20990000, 200000, 300,
-    'SUV familiar híbrido con maletero para escapadas. Incluye cámara de retroceso, climatizador y control de crucero.'],
+    'El Corolla Cross es un SUV familiar con cámara de retroceso y control de crucero.'],
   ['vendedor-demo', 'Toyota', 'Hilux', 2024, 'Camioneta', 'Antofagasta', 'Manual', 'Diésel', 5, 'camioneta', 59900, 0, 320000, 300,
-    'Camioneta doble cabina para trabajo o equipaje voluminoso. Confirme el lugar de retiro al coordinar la entrega.'],
+    'La Toyota Hilux es una camioneta de doble cabina.'],
   ['vendedor-demo', 'Hyundai', 'Staria', 2024, 'Van de pasajeros', 'Providencia', 'Automática', 'Diésel', 9, 'van', 79900, 0, 320000, 350,
-    'Van para equipos o viajes familiares. Interior amplio, aire acondicionado trasero y espacio para equipaje.'],
+    'La Hyundai Staria es una van de pasajeros con aire acondicionado trasero.'],
   ['vendedor-demo', 'BYD', 'Dolphin', 2025, 'Hatchback', 'Las Condes', 'Automática', 'Eléctrico', 5, 'electrico', 38900, 16990000, 180000, 200,
-    'Eléctrico compacto con cable de carga. Consulte los puntos de carga antes de salir de la ciudad.'],
+    'El BYD Dolphin tiene carrocería hatchback compacta e incluye cable de carga.'],
   ['vendedor-demo', 'Nissan', 'Kicks', 2025, 'Crossover', 'Viña del Mar', 'Automática', 'Bencina', 5, 'suv', 0, 15990000, 0, 0,
-    'Crossover urbano disponible para venta. Coordine una revisión presencial con el vendedor.'],
+    'El Nissan Kicks es un crossover de uso urbano.'],
   ['vendedor-sur', 'Honda', 'CB500X', 2024, 'Moto', 'Puerto Varas', 'Manual', 'Bencina', 2, 'moto', 31900, 6690000, 150000, 250,
-    'Motocicleta de turismo para rutas pavimentadas. Entrega en punto por coordinar en Puerto Varas.'],
+    'La Honda CB500X es una motocicleta de turismo para rutas pavimentadas.'],
   ['vendedor-sur', 'Ford', 'Ranger', 2025, 'Camioneta', 'Temuco', 'Automática', 'Diésel', 5, 'camioneta', 65900, 32990000, 300000, 300,
-    'Camioneta doble cabina con control de estabilidad. Útil para viajes regionales y carga ligera.'],
+    'La Ford Ranger tiene doble cabina y control de estabilidad.'],
   ['vendedor-sur', 'Peugeot', 'Partner', 2024, 'Furgón de carga', 'Concepción', 'Manual', 'Diésel', 2, null, 49900, 0, 200000, 300,
-    'Furgón de dos plazas con zona de carga cerrada. Consulte las dimensiones de carga antes de reservar.'],
+    'El Peugeot Partner es un furgón con zona de carga cerrada.'],
   ['vendedor-sur', 'Kia', 'Soluto', 2024, 'Sedán', 'Puerto Montt', 'Manual', 'Bencina', 5, null, 29900, 10590000, 120000, 250,
-    'Sedán de cinco plazas, apropiado para traslados urbanos y rutas regionales.'],
+    'El Kia Soluto tiene carrocería sedán.'],
   ['vendedor-sur', 'Peugeot', 'Boxer Motorhome', 2023, 'Motorhome', 'Puerto Varas', 'Manual', 'Diésel', 4, null, 125000, 0, 450000, 250,
-    'Casa rodante con cocina y camas. Coordine una inducción en el punto de retiro.'],
+    'La Peugeot Boxer Motorhome está acondicionada como casa rodante con cocina y camas.'],
   ['vendedor-sur', 'Isuzu', 'NQR', 2024, 'Camión ligero', 'Concepción', 'Manual', 'Diésel', 3, null, 105000, 39990000, 500000, 250,
-    'Camión liviano para carga programada. Revise la licencia exigida y las dimensiones de la carrocería con el vendedor.'],
+    'El Isuzu NQR es un camión liviano de carga.'],
 ];
 
 function validateTarget() {
@@ -90,12 +90,11 @@ function seed() {
       const inserted = insertUser.run(usuario, nombre, rol, auth.hashPassword(password), usuario + '@flota.example');
       return { id: Number(inserted.lastInsertRowid), usuario, nombre, rol, password };
     });
-    const byName = new Map(identities.map(user => [user.usuario, user]));
+    const admin = identities.find(user => user.rol === 'admin');
     const listings = (process.env.MARKET_DEMO_EMPTY === '1' ? [] : fleet).map((entry, index) => {
-      const [seller, marca, modelo, anio, categoria, comuna, transmision, combustible, asientos, image, tarifa, precio, garantia, kilometros, descripcion] = entry;
+      const [, marca, modelo, anio, categoria, comuna, transmision, combustible, asientos, image, tarifa, precio, garantia, kilometros, descripcion] = entry;
       const publicado = true;
-      return market.saveListing(db, identities.find(user => user.rol === 'admin'), {
-        vendedor_id: byName.get(seller).id,
+      return market.saveListing(db, admin, {
         marca, modelo, anio, categoria, comuna, transmision, combustible, asientos, descripcion,
         patente: 'ZZZX' + String(index + 1).padStart(2, '0'),
         foto_ejemplo: image || '', renta: tarifa > 0, venta: precio > 0,

@@ -43,7 +43,10 @@ async function testServer() {
     const seed = spawnSync(process.execPath, ['src/market-seed.js'], { cwd: root, env, encoding: 'utf8', timeout: 15000 });
     assert.equal(seed.status, 0, seed.stderr || String(seed.error || ''));
     const customers = new DatabaseSync(env.DB_PATH);
-    try { customers.exec("UPDATE usuarios SET email_verificado=1 WHERE rol='lector'"); }
+    try {
+      customers.exec("UPDATE usuarios SET email_verificado=1 WHERE rol='lector'");
+      customers.exec("UPDATE publicaciones SET vendedor_id=(SELECT id FROM usuarios WHERE usuario='vendedor-demo') WHERE modelo='Morning'");
+    }
     finally { customers.close(); }
     const again = spawnSync(process.execPath, ['src/market-seed.js'], { cwd: root, env, encoding: 'utf8', timeout: 15000 });
     assert.notEqual(again.status, 0, 'La carga CLI debe rechazar una base existente.');
@@ -117,26 +120,30 @@ test('Catálogo, permisos por cuenta y pagos de arriendo y compra', { timeout: 5
 
   await call(market + '/pedidos', { code: 401 });
   await call(market + '/vehiculos', { cookie: buyer, body: {}, code: 403 });
-  await call(market + '/vehiculos/' + listingOtherSeller.id, { cookie: seller, method: 'PUT', body: {}, code: 404 });
+  await call(market + '/vehiculos/' + listingOtherSeller.id, { cookie: seller, method: 'PUT', body: {}, code: 403 });
   await call('/api/usuarios', { cookie: seller, code: 403 });
   await call('/api/panel', { cookie: seller, code: 403 });
   await call('/api/conductores', { cookie: buyer, code: 403 });
-  const bySeller = await call(market + '/mis-publicaciones', { cookie: seller });
+  await call(market + '/mis-publicaciones', { cookie: seller, code:403 });
   const byAdmin = await call(market + '/mis-publicaciones', { cookie: admin });
-  assert.ok(bySeller.data.some(car => car.id === morning.id));
-  assert.ok(!bySeller.data.some(car => car.id === listingOtherSeller.id));
+  const legacyListing = byAdmin.data.find(car => car.id === morning.id);
+  const editedLegacy = await call(market + '/vehiculos/' + morning.id, { cookie:admin, method:'PUT', body:{...legacyListing,tarifa:morning.tarifa} });
+  assert.equal(editedLegacy.data.vendedor_id,legacyListing.vendedor_id);
+  assert.equal((await call('/api/me',{cookie:seller})).data.rol,'editor');
   assert.ok(byAdmin.data.some(car => car.id === listingOtherSeller.id));
 
   const newListing = { marca: 'Hyundai', modelo: 'Creta de prueba', anio: 2024, categoria: 'SUV', comuna: 'Ñuñoa',
     transmision: 'Automática', combustible: 'Bencina', asientos: 5, patente: 'ZZZX99', renta: true, venta: true,
     tarifa: 39900, precio: 13990000, garantia: 160000, kilometros: 220, publicado: false };
-  const created = await call(market + '/vehiculos', { cookie: seller, body: newListing });
+  await call(market + '/vehiculos', { body:newListing, code:401 });
+  await call(market + '/vehiculos', { cookie:seller, body:newListing, code:403 });
+  const created = await call(market + '/vehiculos', { cookie: admin, body: newListing });
   await call(market + '/vehiculos/' + created.data.id, { code: 404 });
   const uploadUrl = origin + market + '/vehiculos/' + created.data.id + '/foto';
   const jpeg = fs.readFileSync(path.join(root, 'public', 'flota.jpg'));
   const upload = await fetch(uploadUrl, { method: 'PUT',
-    headers: { 'Content-Type': 'image/jpeg', Origin: origin, Cookie: seller }, body: jpeg });
-  assert.equal(upload.status, 200, 'El vendedor debe poder cargar la imagen de su vehículo.');
+    headers: { 'Content-Type': 'image/jpeg', Origin: origin, Cookie: admin }, body: jpeg });
+  assert.equal(upload.status, 200, 'Admin puede cargar la foto de la unidad.');
   const withPhoto = await upload.json();
   assert.equal(withPhoto.foto_referencial, false);
   assert.equal((await fetch(origin + withPhoto.foto)).status, 404, 'La foto de un borrador debe permanecer privada.');
@@ -146,20 +153,18 @@ test('Catálogo, permisos por cuenta y pagos de arriendo y compra', { timeout: 5
   await call(market + '/vehiculos/' + created.data.id, {
     cookie:seller, method:'PUT', body:{...newListing,publicado:true}, code:403,
   });
-  const { data:sellerAccount } = await call('/api/me',{cookie:seller});
+  const editorPhoto = await fetch(uploadUrl, { method:'PUT',
+    headers:{'Content-Type':'image/jpeg',Origin:origin,Cookie:seller},body:jpeg });
+  assert.equal(editorPhoto.status,403);
   const { data:company } = await call(market+'/empresas',{cookie:admin,body:{
-    razon_social:'Empresa de revisión de prueba',rut:'77269259-5',vendedor_id:sellerAccount.id,
+    razon_social:'Empresa de revisión de prueba',rut:'77269259-5',
   }});
   newListing.empresa_id = company.id;
   const published = await call(market + '/vehiculos/' + created.data.id, {
-    cookie: seller, method: 'PUT', body: { ...newListing, publicado: true, tarifa: 38900 },
-  });
-  assert.equal(published.data.tarifa, 38900);
-  assert.equal(published.data.revision_pendiente, 1);
-  await call(market + '/vehiculos/' + created.data.id, { code: 404 });
-  await call(market + '/vehiculos/' + created.data.id, {
     cookie: admin, method: 'PUT', body: { ...newListing, publicado: true, tarifa: 38900 },
   });
+  assert.equal(published.data.tarifa,38900);
+  assert.equal(published.data.revision_pendiente,0);
   const publicState = await call(market + '/vehiculos/' + created.data.id);
   assert.equal(publicState.data.precio, 13990000);
   assert.ok(!Object.hasOwn(publicState.data, 'patente'));
@@ -175,6 +180,8 @@ test('Catálogo, permisos por cuenta y pagos de arriendo y compra', { timeout: 5
   await call(market + '/pedidos', { cookie: buyer, body: rent, code: 403, headers: { Origin: 'https://otro.example' } });
   await call(market + '/pedidos', { cookie: buyer, body: rent, code: 409 });
   await call(market + '/catalogo?tipo=arriendo&comuna=Arica',{code:400});
+  const salesWithOldFilters = await call(market + '/catalogo?tipo=venta&comuna=Arica&desde=invalida');
+  assert.ok(salesWithOldFilters.data.vehiculos.length && salesWithOldFilters.data.vehiculos.every(row=>row.venta));
   const [providencia,vitacura] = await Promise.all(['Providencia','Vitacura'].map(comuna =>
     call(market + '/catalogo?' + new URLSearchParams({tipo:'arriendo',comuna,...period}))));
   assert.deepEqual(providencia.data.vehiculos.map(row=>row.id),vitacura.data.vehiculos.map(row=>row.id));
@@ -241,14 +248,45 @@ test('Catálogo, permisos por cuenta y pagos de arriendo y compra', { timeout: 5
   assert.deepEqual(unchanged.data, receipt.data);
   await call(route(reserved, '/cancelar'), { cookie: owner, body: {}, code: 409 });
   await call(route(reserved, '/entrega'), { cookie: owner, body: { accion: 'entregar' }, code: 403 });
-  await call(route(reserved, '/entrega'), { cookie: seller, body: { accion: 'devolver' }, code: 409 });
-  const delivered = await call(route(reserved, '/entrega'), { cookie: seller, body: { accion: 'entregar' } });
+  await call(route(reserved,'/entrega'),{cookie:seller,body:{accion:'entregar'},code:403});
+  await call(market+'/operaciones',{cookie:seller,code:403});
+  const queue = await call(market+'/operaciones',{cookie:admin});
+  assert.equal(queue.data.filter(order=>order.id===reserved.id).length,1);
+  const delivered = await call(route(reserved, '/entrega'), { cookie: admin, body: { accion: 'entregar' } });
   assert.equal(delivered.data.entrega, 'entregado');
-  const returned = await call(route(reserved, '/entrega'), { cookie: seller, body: { accion: 'devolver' } });
+  const availabilityPath = market+'/vehiculos/'+morning.id+'/disponibilidad?'+new URLSearchParams({
+    tipo:'arriendo',desde:period.hasta,hasta:dateAfter(catalog.hoy,10)
+  });
+  assert.equal((await call(availabilityPath)).data.disponible,true);
+  const margin = spawnSync(process.execPath,['-e', `
+    const db = require('./src/db').open();
+    try {
+      const market = require('./src/market');
+      const query = {tipo:'arriendo',desde:process.argv[2],hasta:process.argv[3]};
+      if (market.listingAvailability(db,Number(process.argv[1]),query).disponible) process.exitCode=1;
+      if (!market.listingAvailability(db,Number(process.argv[1]),{...query,desde:process.argv[4]}).disponible) process.exitCode=2;
+    } finally { db.close(); }
+  `,String(morning.id),period.hasta,dateAfter(catalog.hoy,10),dateAfter(catalog.hoy,9)],
+    {cwd:root,env:{...env,RENTAL_PREPARATION_DAYS:'1'},encoding:'utf8'});
+  assert.equal(margin.status,0,margin.stderr);
+  const adjacent = (await confirm(stranger,await offer(stranger,{ ...rent, desde:period.hasta,hasta:dateAfter(catalog.hoy,10) },2*morning.tarifa))).data;
+  await call(route(adjacent,'/pago'),{cookie:stranger,body:{proveedor:'flow'}});
+  await call(route(adjacent,'/simular'),{cookie:stranger,body:{resultado:'approved'}});
+  const overdue = new DatabaseSync(env.DB_PATH);
+  try { overdue.prepare('UPDATE pedidos_mercado SET desde=? WHERE id=?').run(catalog.hoy,adjacent.id);
+    overdue.prepare('UPDATE pedidos_mercado SET desde=? WHERE id=?').run(dateAfter(catalog.hoy,-3),reserved.id); }
+  finally { overdue.close(); }
+  const review = (await call(market+'/operaciones',{cookie:admin})).data.find(order=>order.id===adjacent.id);
+  assert.equal(review.revision_operativa,true);
+  assert.equal(review.estado,'pagada');
+  assert.equal(review.total,adjacent.total);
+  assert.equal(review.puede_entregar,false);
+  await call(route(adjacent,'/entrega'),{cookie:admin,body:{accion:'entregar'},code:409});
+  const returned = await call(route(reserved, '/entrega'), { cookie: admin, body: { accion: 'devolver' } });
   assert.equal(returned.data.entrega, 'devuelto');
-
-  const adjacent = await confirm(stranger,await offer(stranger,{ ...rent, desde:period.hasta,hasta:dateAfter(catalog.hoy,10) },2*morning.tarifa));
-  await call(route(adjacent.data, '/cancelar'), { cookie: stranger, body: {} });
+  const unblocked = (await call(market+'/operaciones',{cookie:admin})).data.find(order=>order.id===adjacent.id);
+  assert.equal(unblocked.revision_operativa,false);
+  assert.equal(unblocked.puede_entregar,true);
 
   const future = { ...rent, desde: dateAfter(catalog.hoy, 15), hasta: dateAfter(catalog.hoy, 18) };
   const pastHold = await confirm(buyer,await offer(buyer,future,quotedRent));
@@ -271,6 +309,7 @@ test('Catálogo, permisos por cuenta y pagos de arriendo y compra', { timeout: 5
   assert.equal(lateNotification.status, 0, lateNotification.stderr);
   assert.equal((await call(route(pastHold.data), { cookie: buyer })).data.estado, 'revision');
   await call(route(pastHold.data, '/comprobante'), { cookie: buyer, code: 409 });
+  assert.ok((await call(market+'/operaciones',{cookie:admin})).data.every(order=>order.id!==pastHold.data.id));
   const supportCases = await call(market+'/soporte/pagos',{cookie:admin});
   assert.ok(supportCases.data.some(item=>item.pedido_id===pastHold.data.id && item.motivo==='pago_vencido'));
   await call(market+'/soporte/pagos',{cookie:seller,code:403});
@@ -298,7 +337,7 @@ test('Catálogo, permisos por cuenta y pagos de arriendo y compra', { timeout: 5
   const vendorHistory = await call(market + '/pedidos', { cookie: seller });
   const unrelatedHistory = await call(market + '/pedidos', { cookie: otherBuyer });
   assert.ok(paymentHistory.data.some(order => order.id === purchase.data.id));
-  assert.ok(vendorHistory.data.some(order => order.id === purchase.data.id));
+  assert.ok(!vendorHistory.data.some(order => order.id === purchase.data.id));
   assert.ok(!unrelatedHistory.data.some(order => order.id === purchase.data.id));
 
   for (const account of [buyer, seller]) {

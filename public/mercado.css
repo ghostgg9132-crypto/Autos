@@ -8,7 +8,7 @@
   --market-line: #d8e0df;
   --market-amber: #f9bd61;
   --market-amber-hover: #ffcc81;
-  --market-shadow: 0 16px 42px #122d3815;
+  --market-shadow: 0 10px 32px #122d3810;
   --market-focus: #15718b;
   --market-danger: #ae3731;
   --market-positive: #197148;
@@ -355,7 +355,7 @@ body:has(.market-dialog[open]) { overflow: hidden; }
   .hero-copy > p:not(.eyebrow) { margin: .95rem 0 1.05rem; }
   .hero-media { aspect-ratio: 16 / 8; }
   .hero-media::after { background: linear-gradient(180deg, #12364b 0%, #12364b00 31%); }
-  .hero-media img { object-position: center 56%; }
+  .hero-media img { object-position: 62% 61%; }
   .search-wrap { margin-top: -24px; }
   .search-panel { padding: .75rem; }
   .search-grid, .search-panel[data-mode="venta"] .search-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .58rem; }
@@ -404,14 +404,14 @@ body:has(.market-dialog[open]) { overflow: hidden; }
 /* Portada comercial */
 .market-hero { position: relative; overflow: hidden; background: #12364b; }
 .hero-grid { position: relative; display: grid; min-height: clamp(480px, 55vw, 650px); }
-.hero-copy { grid-area: 1 / 1; z-index: 1; align-self: center; justify-self: center; padding: 3.25rem 0 6.5rem; text-align: center; max-width: 850px; }
+.hero-copy { grid-area: 1 / 1; z-index: 1; align-self: center; justify-self: start; padding: 4.5rem 0; max-width: 37rem; }
 .hero-eyebrow { justify-content: center; letter-spacing: .16em; }
-.hero-copy h1 { font-size: clamp(3rem, 6.3vw, 6rem); line-height: .98; text-wrap: balance; }
-.hero-copy > p:not(.eyebrow) { margin: 1.3rem auto 1.7rem; max-width: 48ch; }
-.hero-actions { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 1rem 1.5rem; }
+.hero-copy h1 { font-size: clamp(2.65rem, 5.25vw, 5.25rem); line-height: 1.04; text-wrap: balance; }
+.hero-copy > p:not(.eyebrow) { margin: 1.3rem 0 1.7rem; max-width: 48ch; }
+.hero-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 1rem 1.5rem; }
 .hero-link { color: #fff; font-weight: 700; text-decoration-thickness: 1px; text-underline-offset: .3em; }
 .hero-media { position: absolute; z-index: 0; inset: 0 calc((100vw - min(var(--market-max), 100vw - clamp(2rem, 8vw, 7.5rem))) / -2); }
-.hero-media::after { background: linear-gradient(180deg, #0c2639d9 0%, #102e42b8 45%, #102c3a9c 100%); }
+.hero-media::after { background: url('/mercado/fondo-carretera.webp') right bottom / max(74rem, 100%) auto no-repeat, linear-gradient(90deg, #0b2335f7, #0b2335df 32%, #0b233568 56%, #0b233518 82%); }
 .hero-media img { object-position: center 56%; }
 .search-wrap { margin-top: -65px; scroll-margin-top: 1rem; }
 .search-panel { padding: clamp(1rem, 2.6vw, 2rem); }
@@ -445,11 +445,13 @@ body:has(.market-dialog[open]) { overflow: hidden; }
 }
 @media (max-width: 650px) {
   .hero-grid { width: 100%; min-height: 490px; }
-  .hero-copy { padding: 3rem 1.1rem 6rem; }
+  .hero-copy { align-self: start; padding: 2.5rem max(1.1rem, 5vw) 16rem; }
   .hero-copy h1 { font-size: clamp(2.65rem, 10vw, 4rem); }
+  .hero-link { padding: .55rem .75rem; border: 1px solid #ffffff70; border-radius: 8px; background: #102535ed; }
   .hero-copy h1 br { display: none; }
   .hero-media { inset: 0; aspect-ratio: auto; }
-  .hero-media::after { background: linear-gradient(180deg, #0c2639db, #102e42ad 70%, #102c3abf); }
+  .hero-media img { object-position: 68% 64%; }
+  .hero-media::after { background: url('/mercado/fondo-carretera.webp') right bottom / 54rem auto no-repeat, linear-gradient(180deg, #081c2af9, #0b2335e7 30%, #0b233561 52%, #0b233512 78%); }
   .search-wrap { margin-top: -45px; }
   .search-intro { display: block; }
   .search-intro > p { margin-top: .5rem; }
@@ -491,28 +493,34 @@ body:has(.market-dialog[open]) { overflow: hidden; }
   .values-grid { grid-template-columns: 1fr; }
   .service-overview { grid-template-columns: 1fr; gap: 1.5rem; }
 }
-/* Movimiento breve y progresivo, sin retrasar la interacción */
+
+.photo-label {
+  position: absolute; inset: auto auto .65rem .65rem; padding: .28rem .55rem; border-radius: 5px;
+  background: #142c38eb; color: #fff; font-size: .72rem; font-weight: 650;
+}
+.card-media, .detail-photo { position: relative; }
+.card-media { aspect-ratio: 16 / 10; }
+.photo-credits { margin-top: .65rem; color: var(--market-muted); font-size: .83rem; overflow-wrap: anywhere; }
+.photo-credits summary { cursor: pointer; }
+.photo-credits p { margin-top: .5rem; }
+.vehicle-description { color: var(--market-ink); margin-bottom: 1rem; }
+.vehicle-specs { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .65rem 1rem; margin: 0; }
+.vehicle-specs > div { padding-top: .45rem; border-top: 1px solid var(--market-line); }
+.vehicle-specs dt { color: var(--market-muted); font-size: .8rem; }
+.vehicle-specs dd { margin: .12rem 0 0; font-weight: 680; overflow-wrap: anywhere; }
+.availability, .operation-review { color: var(--market-danger); }
+.quote-feedback:not(:empty) {
+  display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .6rem; margin-top: .85rem;
+  padding: .75rem; background: var(--market-tint); border-left: 3px solid var(--market-blue); overflow-wrap: anywhere;
+}
+.quote-feedback[data-kind="success"] { border-color: var(--market-positive); }
+.quote-feedback[data-kind="error"] { border-color: var(--market-danger); }
+.quote-spinner { flex: 0 0 1rem; height: 1rem; border: 2px solid var(--market-line); border-top-color: var(--market-blue); border-radius: 50%; }
+.field-error { display: block; color: var(--market-danger); font-size: .86rem; }
+.field-error:not(:empty) { margin-top: .3rem; }
+input[aria-invalid="true"] { border-color: var(--market-danger); }
 @media (prefers-reduced-motion: no-preference) {
-  .landing-motion .hero-copy h1 { animation: title-write 1.05s steps(32, end) both; }
-  .landing-motion .hero-copy > p, .landing-motion .hero-actions { animation: hero-arrive .55s ease-out both; }
-  .landing-motion .hero-copy > p:not(.eyebrow) { animation-delay: .12s; }
-  .landing-motion .hero-actions { animation-delay: .2s; }
-  .landing-motion .hero-media img { animation: image-settle 1.5s ease-out both; }
-  .landing-motion .reveal-pending { opacity: 0; transform: translateY(18px); }
-  .landing-motion .reveal-visible { animation: reveal-up .55s cubic-bezier(.2,.7,.2,1) both; }
-  .landing-motion .reveal-pending:focus-within { opacity: 1; transform: none; }
-  .btn, .values-grid article, .vehicle-card { transition: transform .18s ease, box-shadow .18s ease, background-color .18s ease; }
-  @media (hover: hover) {
-    .btn:hover { transform: translateY(-2px); }
-    .values-grid article:hover, .vehicle-card:hover { transform: translateY(-3px); box-shadow: var(--market-shadow); }
-  }
+  .quote-spinner { animation: quote-spin .8s linear infinite; }
 }
-@keyframes title-write { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
-@keyframes hero-arrive { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
-@keyframes image-settle { from { transform: scale(1.035); } to { transform: scale(1); } }
-@keyframes reveal-up { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: translateY(0); } }
-@media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .001ms !important; animation-iteration-count: 1 !important; transition-duration: .001ms !important; }
-  .landing-motion .reveal-pending { opacity: 1; transform: none; }
-}
+@keyframes quote-spin { to { transform: rotate(360deg); } }
 /* Asistente de demostración */

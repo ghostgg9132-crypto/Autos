@@ -937,8 +937,30 @@ async function marketApi(req,res,url,user) {
     res.writeHead(200,{ 'Content-Type':'application/json; charset=utf-8' }).end(JSON.stringify(data));
   };
   const listing = route.match(/^\/vehiculos\/([1-9]\d{0,14})(\/foto)?$/);
+  const availability = route.match(/^\/vehiculos\/([1-9]\d{0,14})\/disponibilidad$/);
+  if (method === 'GET' && availability) return send(market.listingAvailability(db,Number(availability[1]),Object.fromEntries(url.searchParams)));
   if (method === 'GET' && route === '/catalogo') return send(market.catalog(db,Object.fromEntries(url.searchParams)));
   if (method === 'GET' && listing && !listing[2]) return send(market.publicListing(db,Number(listing[1])));
+  if (method === 'GET' && route === '/comprobante-recuperado') return send(market.recoveredOrder(db,req,url.searchParams.get('pedido')));
+  if (method === 'POST' && route === '/recuperar-comprobante') {
+    limitar(req,'recuperacion-comprobante-ip',10,15);
+    const body = await json(req);
+    await turnstile.check(db,body.turnstileToken,'recuperar_comprobante');
+    const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
+    if (!validEmail(email)) throw httpError(400,'Ingresa un correo válido.');
+    const pedido = body.pedido || null;
+    if (pedido !== null && (typeof pedido !== 'string' || !/^CF-[a-f0-9]{24}$/.test(pedido))) throw httpError(400,'Revisa el número de pedido.');
+    if (accounts.limit(db,'recuperacion-comprobante-correo',email,5,15)) {
+      setImmediate(() => void market.requestReceiptLink(db,{email,pedido}).catch(() => console.warn('No se pudo enviar un enlace de comprobante.')));
+    }
+    return send({ mensaje:'Si hay un pedido pagado asociado a ese correo, recibirás un enlace para abrir su comprobante.' });
+  }
+  if (method === 'POST' && route === '/abrir-comprobante') {
+    limitar(req,'abrir-comprobante',20,15);
+    const result = market.redeemReceipt(db,await json(req));
+    res.setHeader('Set-Cookie',result.cookie);
+    return send({ pedido:result.pedido });
+  }
   if (method === 'POST' && ['/cotizar-invitado','/oferta-invitado','/confirmar-invitado'].includes(route)) {
     limitar(req,route,12,15);
     const body = await json(req);
@@ -959,14 +981,15 @@ async function marketApi(req,res,url,user) {
   if (method === 'POST' && route === '/empresas') { limitar(req,'empresas-mercado',30,10,user.id); const saved=companies.save(db,user,await json(req)); auth.log(db,user,'Creó empresa',saved.razon_social); return send(saved); }
   const company = route.match(/^\/empresas\/([1-9]\d{0,14})$/);
   if (method === 'PUT' && company) { limitar(req,'empresas-mercado',30,10,user.id); const saved=companies.save(db,user,await json(req),Number(company[1])); auth.log(db,user,'Actualizó empresa',saved.razon_social); return send(saved); }
-  if (method === 'GET' && route === '/vendedores') return send(market.sellers(db,user));
+  if (method === 'GET' && route === '/operaciones') return send(market.operationsQueue(db,user));
   if (method === 'POST' && route === '/vehiculos') {
+    if (user.rol !== 'admin') throw httpError(403,'Solo el administrador puede crear publicaciones.');
     limitar(req,'publicaciones-mercado',40,10,user.id);
     return send(market.saveListing(db,user,await json(req)));
   }
   if (method === 'PUT' && listing) {
     limitar(req,'edicion-mercado',45,10,user.id);
-    if (listing[2] && !['admin','editor'].includes(user.rol)) throw httpError(403,'Solo el vendedor puede añadir una foto.');
+    if (user.rol !== 'admin') throw httpError(403,'Solo el administrador puede modificar publicaciones.');
     return send(listing[2] ? market.savePhoto(db,user,Number(listing[1]),await marketUpload(req))
       : market.saveListing(db,user,await json(req),Number(listing[1])));
   }
@@ -1231,13 +1254,13 @@ const csvRoutes = {
 
 const pages = new Map([['/', '/mercado.html'], ['/mi-cuenta', '/mercado.html'], ['/acceso', '/acceso.html'], ['/app', '/index.html']]);
 const publicAssets = new Set(['/asistente.css', '/js/asistente-guia.js', '/js/asistente.js', '/tema.css', '/js/tema.js', '/portal.css', '/acceso.css', '/avisos.css', '/js/avisos.js', '/contrasena.css', '/js/contrasena.js', '/flota.jpg', '/js/publico.js', '/js/humano.js', '/js/calendario-arriendo.js',
-  '/mercado.css', '/mercado/fondo-carretera.webp', '/js/mercado.js', '/js/comunas-arriendo.js', '/js/borrador-cotizacion.js', ...['hero','compacto','suv','camioneta','van','electrico','moto'].map(name=>'/mercado/'+name+'.jpg')]);
-const privateAssets = new Set(['/styles.css', '/charts.js', '/js/validacion.js',
+  '/js/validacion.js', '/mercado.css', '/mercado/fondo-carretera.webp', '/js/mercado.js', '/js/comunas-arriendo.js', '/js/borrador-cotizacion.js', ...['hero','compacto','suv','camioneta','van','electrico','moto'].map(name=>'/mercado/'+name+'.jpg')]);
+const privateAssets = new Set(['/styles.css', '/charts.js',
   '/js/core.js', '/js/forms.js', '/js/views.js', '/js/main.js']);
 const challengeOrigin = 'https://challenges.cloudflare.com';
 
 function headersFor(res, pathname, params) {
-  const fleet = pathname === '/' && (params?.get('seccion') === 'flota' || params?.has('tipo') || params?.has('vehiculo'));
+  const fleet = pathname === '/' && (params?.get('seccion') === 'flota' || params?.has('tipo') || params?.has('vehiculo') || params?.has('recuperar') || params?.has('comprobante'));
   const challenge = !!turnstile.sitekey && (fleet || ['/acceso', '/app'].includes(pathname));
   res.setHeader('Cache-Control', 'no-store');
   res.setHeader('X-Content-Type-Options', 'nosniff');

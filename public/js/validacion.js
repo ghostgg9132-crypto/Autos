@@ -21,7 +21,23 @@
     return /^-?\d+\.\d+$/.test(input) ? Number(input) : NaN;
   }
 
-  const validation = { rut, numero };
+  function nombrePedido(value) {
+    const name = typeof value === 'string' ? value.trim().normalize('NFC') : '';
+    return name.length >= 2 && name.length <= 120 &&
+      /^\p{L}[\p{L}\p{M}]*(?:[ '’.-]+\p{L}[\p{L}\p{M}]*)*\.?$/u.test(name) ? name : null;
+  }
+
+  function telefonoPedido(value) {
+    const phone = typeof value === 'string' ? value.trim() : '';
+    const digits = phone.replace(/\D/g,'');
+    if (phone.length > 24 || !/^\+?[\d() -]+$/.test(phone) || !/^\d{8,15}$/.test(digits) || /^0+$/.test(digits)) return null;
+    if (!phone.startsWith('+')) return phone;
+    if (digits.startsWith('0') || (digits.startsWith('56') && digits.length !== 11) ||
+        (digits.startsWith('1') && digits.length !== 11)) return null;
+    return phone;
+  }
+
+  const validation = { rut, numero, nombrePedido, telefonoPedido };
   if (typeof module !== 'undefined' && module.exports) module.exports = validation;
   else root.FlotaValidacion = validation;
 })(globalThis);

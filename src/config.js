@@ -15,4 +15,9 @@ const validEmail = (email) => typeof email === 'string' && email.length <= 254 &
 const contact = (process.env.CONTACT_EMAIL || '').trim();
 if ((contact || (production && emailMode !== '0')) && !validEmail(contact)) throw new Error('Configure CONTACT_EMAIL con el correo público de contacto.');
 if (process.env.APP_DOMAIN && process.env.APP_DOMAIN !== baseUrl.host) throw new Error('APP_DOMAIN debe coincidir con el dominio de APP_URL.');
-module.exports = { production, port, origin: baseUrl.origin, contact, validEmail, emailMode };
+const configuredPreparation = process.env.RENTAL_PREPARATION_DAYS;
+if (configuredPreparation !== undefined && (!/^\d+$/.test(configuredPreparation) || !Number.isSafeInteger(Number(configuredPreparation)))) {
+  throw new Error('RENTAL_PREPARATION_DAYS debe ser un número entero de días.');
+}
+const preparationDays = Number(configuredPreparation || 0);
+module.exports = { production, port, origin: baseUrl.origin, contact, validEmail, emailMode, preparationDays };

@@ -24,14 +24,15 @@ test('Empresas: RUT, permisos, asignación y filtros del catálogo',()=>{
   const saved=companies.save(db,admin,company);
   assert.equal(saved.rut,'77.269.259-5');
   assert.throws(()=>companies.save(db,admin,company),/Ya existe/);
-  assert.equal(companies.list(db,seller).length,1);
-  assert.equal(companies.list(db,other).length,0);
+  assert.throws(()=>companies.list(db,seller),{status:403});
+  assert.equal(companies.list(db,admin).length,1);
   const listing={marca:'Toyota',modelo:'Prueba',anio:2024,categoria:'SUV',comuna:'Santiago',transmision:'Manual',combustible:'Bencina',asientos:5,renta:true,tarifa:20000,garantia:0,kilometros:0,publicado:true};
-  assert.throws(()=>market.saveListing(db,seller,listing),/Seleccione una empresa/);
+  assert.throws(()=>market.saveListing(db,seller,listing),{status:403});
   assert.throws(()=>market.saveListing(db,other,{...listing,empresa_id:saved.id}),e=>e.status===403);
-  const created=market.saveListing(db,seller,{...listing,empresa_id:saved.id});
+  const created=market.saveListing(db,admin,{...listing,empresa_id:saved.id,publicado:false});
+  db.prepare('UPDATE publicaciones SET vendedor_id=? WHERE id=?').run(seller.id,created.id);
   assert.equal(created.empresa_nombre,company.razon_social);
-  assert.equal(created.revision_pendiente,1);
+  assert.equal(created.revision_pendiente,0);
   assert.equal(market.catalog(db,{empresa:String(saved.id)}).vehiculos.length,0);
   market.saveListing(db,admin,{...listing,empresa_id:saved.id},created.id);
   assert.equal(market.catalog(db,{empresa:String(saved.id)}).vehiculos.length,1);
@@ -57,6 +58,7 @@ test('Empresas: RUT, permisos, asignación y filtros del catálogo',()=>{
   assert.throws(()=>market.saveListing(db,admin,{...occupied,arrendado:false},bmw.id),/tarifa diaria/);
   market.saveListing(db,admin,{...occupied,arrendado:false,tarifa:80000},bmw.id);
   assert.equal(market.catalog(db,{tipo:'arriendo',q:'640i'}).vehiculos[0].unidades_disponibles,1);
-  assert.throws(()=>companies.save(db,admin,{...company,vendedor_id:other.id},saved.id),/publicaciones asociadas/);
+  assert.equal(companies.save(db,admin,{...company,vendedor_id:other.id},saved.id).vendedor_id,saved.vendedor_id);
+  assert.equal(market.ownListings(db,admin).find(row=>row.id===created.id).vendedor_id,seller.id);
  } finally {db.close();}
 });

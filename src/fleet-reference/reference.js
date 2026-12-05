@@ -29,7 +29,7 @@ function displayRate(unit) {
   };
   if (poster[key]) return { usd: poster[key], poster: true };
 
-  // Valores de inicio por familia, a confirmar según fechas, entrega y uso.
+  // Valores iniciales de catálogo por familia.
   const estimated = {
     partner: 32, dokker: 32, swift: 30, dzire: 32, yaris_sport: 30, yaris_sedan: 32,
     sm3: 32, voyage: 35, symbol: 32, ciaz: 36, corolla: 42, golf: 50,
@@ -41,4 +41,24 @@ function displayRate(unit) {
   return { usd: estimated[key], poster: false };
 }
 
-module.exports = { photoKey, category, displayRate };
+
+const categoryNames = { 'SUV':'SUV', 'Citycar':'auto urbano compacto', 'Hatchback':'hatchback', 'Sedán':'sedán',
+  'Coupé':'coupé', 'Crossover':'crossover', 'Station wagon':'familiar', 'Camioneta':'camioneta',
+  'Van de pasajeros':'van de pasajeros', 'Furgón de carga':'furgón de carga', 'Moto':'motocicleta' };
+
+function vehicleCopy(unit) {
+  const source = unit.descripcion || '';
+  const [commercial, ...credit] = source.split(/Imagen referencial:\s*/i);
+  const imported = /^Confirma ubicación, disponibilidad y condiciones con el vendedor\./i.test(commercial);
+  const demo = source.startsWith('PRUEBA:');
+  const cleaned = commercial.replace(/^PRUEBA:\s*/,'').replace(/https?:\/\/[^\s]+/gi,'').trim();
+  const model = [unit.marca,unit.modelo].filter(Boolean).join(' ');
+  const category = categoryNames[unit.categoria];
+  const fallback = category ? model + ' en formato ' + category + '.' : model + ' de la flota de Rental MVV.';
+  const bmw = unit.marca === 'BMW' && unit.modelo === '640i 3.0 TwinPower Turbo' && cleaned.startsWith('Coupé de dos puertas');
+  const description = bmw ? 'El BMW 640i es un coupé de dos puertas con motor de seis cilindros en línea.' :
+    imported || !cleaned || demo ? fallback : cleaned;
+  return { description, credit:credit.join('Imagen referencial: ').trim(), referential:credit.length > 0 || demo };
+}
+
+module.exports = { photoKey, category, displayRate, vehicleCopy };

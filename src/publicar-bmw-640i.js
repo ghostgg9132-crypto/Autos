@@ -17,7 +17,7 @@ try {
   const listing = market.saveListing(db,admin,{
     marca:'BMW', modelo:'640i 3.0 TwinPower Turbo', anio:2013, categoria:'Coupé',
     comuna:'Vitacura', transmision:'Automática', combustible:'Bencina', asientos:4,
-    descripcion:'Coupé de dos puertas, motor de seis cilindros en línea y transmisión automática de ocho marchas. Imagen referencial: BMW 640i Coupé.',
+    descripcion:'El BMW 640i es un coupé de dos puertas con motor de seis cilindros en línea. Imagen referencial: BMW 640i Coupé.',
     renta:true, venta:false, arrendado:true, tarifa:0, publicado:false,
     empresa_id:company.id, vendedor_id:company.vendedor_id
   });

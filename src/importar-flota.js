@@ -13,7 +13,6 @@ const assetRoot = path.join(__dirname, 'fleet-reference');
 const photos = new Map(require('./fleet-reference/fuentes-imagenes.json').map(entry => [entry.id, entry]));
 const types = { 'FURGON': 'Furgón', 'CAMIONETA': 'Camioneta', 'MOTO': 'Moto', 'STATION WAGON': 'Auto', 'AUTOMOVIL': 'Auto' };
 const exchangeInCents = 102461;
-const ratesDate = '03/12/2026';
 
 function run() {
   const administrator = process.argv[2];
@@ -32,9 +31,9 @@ function run() {
     plates.add(plate);
     const image = photos.get(photoKey(v));
     if (!image) throw new Error('No se encontró imagen referencial para la fila ' + (index + 1) + '.');
-    const { usd, poster } = displayRate(v);
+    const { usd } = displayRate(v);
     const clp = Math.round(usd * exchangeInCents / 100);
-    return { ...v, plate, image, usd, clp, poster };
+    return { ...v, plate, image, usd, clp };
   });
 
   const db = open();
@@ -45,7 +44,7 @@ function run() {
     if (!actor) throw new Error('Seleccione un administrador habilitado para hacerse cargo del catálogo.');
     const insert = db.prepare(`INSERT INTO publicaciones(vendedor_id,empresa_id,patente,marca,modelo,anio,categoria,comuna,
       transmision,combustible,asientos,descripcion,foto_ejemplo,renta,venta,tarifa,tarifa_usd,referencia_tarifa,precio,garantia,kilometros,publicado,creado,actualizado)
-      VALUES(?,?,?,?,?,?,?,?,?,?,0,?,'compacto',1,0,?,?,1,0,0,0,1,?,?)`);
+      VALUES(?,?,?,?,?,?,?,?,?,?,0,?,'compacto',1,0,?,?,0,0,0,0,1,?,?)`);
     const insertPhoto = db.prepare('INSERT INTO fotos_mercado(publicacion_id,foto,actualizado) VALUES(?,?,?)');
     const insertVehicle = db.prepare(`INSERT INTO vehiculos(patente,marca,modelo,anio,tipo,num_motor,notas,estado)
       VALUES(?,?,?,?,?,?,?,'Activo') ON CONFLICT(patente) DO NOTHING`);
@@ -70,9 +69,7 @@ function run() {
           const imageCredit = image.autor
             ? image.autor + ' · ' + image.licencia_nombre + ' · ' + image.fuente + ' · ' + image.licencia + '. ' + image.nota
             : 'Ilustración generada; no representa la unidad en arriendo.';
-          const amountCredit = unit.poster ? 'Tarifa en USD del folleto de MVV.' : 'Estimación de arriendo según categoría y ofertas comparables en Chile.';
-          const description = 'Confirma ubicación, disponibilidad y condiciones con el vendedor. ' + amountCredit +
-            ' Equivalencia referencial según dólar observado del ' + ratesDate + '. Imagen referencial: ' + imageCredit;
+          const description = 'Imagen referencial: ' + imageCredit;
           const photo = fs.readFileSync(path.join(assetRoot, image.archivo));
           const now = Date.now();
           const listing = insert.run(owner.vendedor_id, owner.id, unit.plate, unit.marca, unit.modelo, unit.anio, category(unit),

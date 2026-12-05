@@ -1,6 +1,6 @@
 # Rental MVV · Arriendo y venta de vehículos
 
-El catálogo muestra vehículos publicados para arriendo, venta o ambas opciones. El cliente elige fechas, revisa el precio en pesos chilenos y abre la pasarela desde el pedido. El vendedor administra sus propias publicaciones y revisa las operaciones asociadas. El administrador supervisa el catálogo, las cuentas y los pedidos, y puede abrir el módulo histórico de flota.
+El catálogo muestra vehículos publicados para arriendo, venta o ambas opciones. El cliente elige fechas, revisa el precio en pesos chilenos y abre la pasarela desde el pedido. Admin gestiona todo el catálogo, las tarifas y los pedidos. El historial conserva las cuentas y empresas que estaban asociadas a cada registro.
 
 Las referencias locales para el diseño fueron el catálogo por tipo de vehículo, el retiro en sucursales y la presentación de tarifas, kilometraje y garantías. Cada publicación de arriendo tiene sus propios valores y condiciones. [Chilean Rent-A-Car](https://www.chileanrentacar.cl/) · [Políticas de arriendo](https://www.chileanrentacar.cl/politica-de-renta/) · [Econorent](https://www.econorent.cl/)
 
@@ -24,9 +24,17 @@ npm start
 Abra [http://localhost:3004](http://localhost:3004). La carga inicial imprime las contraseñas de `admin-demo`, `vendedor-demo`, `cliente-demo`, `vendedor-sur` y `cliente-sur`. El modo de demostración funciona únicamente en un origen local de desarrollo. Los datos y comprobantes representan operaciones ficticias.
 
 1. Explore el catálogo, filtre por destino o categoría y elija fechas para un arriendo.
-2. Inicie sesión como cliente. Cree un pedido, pruebe Mercado Pago y Flow en pedidos separados y compruebe el resultado en **Mis pedidos**.
-3. Tras confirmar un pago simulado, abra su comprobante. Vuelva al catálogo y pruebe una cotización para el mismo vehículo y fechas.
-4. Compare los pedidos y las publicaciones de vendedor y administrador. Use la segunda cuenta de vendedor para comprobar que cada uno ve su propia actividad.
+2. Para emitir cotizaciones en local, habilite el receptor SMTP de pruebas en loopback con EMAIL_ENABLED=1 y SMTP_LOCAL_CAPTURE=1. Use una dirección ficticia. Ejecute npm test para recorrer el flujo con un receptor local temporal.
+3. Abra el enlace de cotización, confirme el pedido y pruebe el pago simulado. Tras recibir la confirmación, solicite un enlace de comprobante y ábralo desde otra sesión.
+4. En Admin, revise **Entregas y devoluciones**. Las cuentas de rol heredado no tienen acceso de gestión al catálogo ni a la cola.
+
+## Operación de arriendos
+
+La cola de Admin reúne pedidos confirmados con entrega pendiente y arriendos con devolución pendiente. Si la unidad sigue fuera al día del próximo retiro, la cola muestra una revisión operativa y conserva el pedido pagado. Confirme quién revisará esa cola.
+
+RENTAL_PREPARATION_DAYS admite un número entero de días que se aplica a nuevas reservas. El calendario registra fechas completas. Configure el margen una vez acordado. Al dejar la variable sin definir se conserva la regla de fechas anterior.
+
+Alhué sigue en la lista de comunas existente. Queda por confirmar si el alcance comercial es Gran Santiago o toda la Región Metropolitana.
 
 ## Activar pagos con los proveedores
 
@@ -51,9 +59,7 @@ El comprador introduce los datos de pago en la página del proveedor. Pruebe el 
 
 ### Cuenta que recibe los fondos
 
-La configuración actual usa **una cuenta central por pasarela**. Las publicaciones y pedidos se atribuyen al vendedor dentro de Rental MVV. Los abonos se reciben en la cuenta que configuró la plataforma. Si cada vendedor debe cobrar en su propia cuenta, acuerde con las pasarelas el modelo de comercios asociados y liquidaciones. Mercado Pago documenta una integración 1:1 con alta de vendedores y autorización OAuth, que exige un nivel de identificación determinado. [Requisitos de Mercado Pago para marketplace](https://www.mercadopago.cl/developers/es/docs/split-payments/split-1-1/prerequisites) · [Comercios asociados en Flow](https://developers.flow.cl/api)
-
-Confirme con Mercado Pago y Flow que la cuenta receptora esté habilitada para la actividad y los montos previstos. Flow presta servicios a personas y empresas y publica requisitos para actividades habituales. El SII tiene instrucciones específicas sobre la acreditación de inicio de actividades para proveedores de pago y plataformas de intermediación. [Ayuda para recibir pagos en Flow](https://web.flow.cl/es-cl/ayuda/) · [Circular del SII sobre inicio de actividades](https://www.sii.cl/noticias/2025/300425noti02srm.htm)
+Los abonos se reciben en la cuenta central de Rental MVV configurada para cada pasarela.
 
 ## VPS recomendado para el piloto
 

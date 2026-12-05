@@ -91,7 +91,7 @@ function manualLink(db, id) {
 
 function requestRegistration(db, body) {
   if (!mail.configured) throw bad(503, 'El registro por correo no está disponible en este momento.');
-  if (body.perfil !== undefined && body.perfil !== 'lector') throw bad(400, 'El registro público es para cuentas de cliente. Solicite acceso de vendedor al administrador.');
+  if (body.perfil !== undefined && body.perfil !== 'lector') throw bad(400, 'El registro público es para cuentas de cliente.');
   const email = normalizeEmail(body.email);
   if (!validEmail(email)) throw bad(400, 'Ingrese un correo válido.');
   const draft = temporal(body.borrador);

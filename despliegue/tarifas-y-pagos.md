@@ -1,6 +1,6 @@
 # Tarifas del catálogo y puesta en marcha de pagos
 
-Las tarifas de arriendo se editan desde Mi cuenta → Publicaciones. El campo CLP define el monto estimado por día. El campo USD es informativo y se puede editar por separado. El cliente solicita una cotización desde la ficha. El vendedor o administrador emite la oferta final y el cliente debe confirmarla desde su cuenta antes de iniciar el pago.
+Admin edita las tarifas desde Mi cuenta → Publicaciones. Los precios publicados en CLP son oficiales. El campo USD es informativo. El portal emite la cotización con el total vigente y el cliente puede confirmarla desde su correo. Las cotizaciones vigentes conservan el monto emitido y los pedidos confirmados conservan el importe aceptado.
 
 Las tarifas originales del folleto se usan en RAV4, Seltos, ML 350, Cayenne y Explorer. Para el resto se usan estimaciones de mercado por categoría, no cotizaciones para cada patente. Se contrastaron las clases ofrecidas por [Mitta](https://mitta.cl/rent-a-car-personas/), los [furgones de Chilean Rent-A-Car](https://www.chileanrentacar.cl/arriendo-de-furgones/), las [flotas premium](https://premiumrental.cl/) y las [motos de Motorent Chile](https://motorentchile.cl/flota). Las equivalencias iniciales emplean el [dólar observado del Banco Central](https://si3.bcentral.cl/Bdemovil/bde/indicadoresdiarios), CLP 1.024,61 por US$ 1 al 03/12/2026. Se almacenan por separado y no cambian automáticamente.
 

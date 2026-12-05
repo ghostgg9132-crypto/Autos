@@ -11,6 +11,8 @@ const plantillas = Object.freeze({
   actualizada: { grupo: 'AVISO DE SEGURIDAD', titulo: 'Su contraseña se actualizó', asunto: 'Su contraseña se actualizó', pre: 'Las sesiones anteriores de su cuenta se cerraron.', cuerpo: 'La contraseña de su cuenta se actualizó y las sesiones anteriores se cerraron. No necesita hacer nada si usted realizó el cambio.' },
   solicitud_cliente: { grupo:'COTIZACIÓN', titulo:'Recibimos su solicitud', asunto:'Recibimos su solicitud de cotización', pre:'Su solicitud quedó registrada.', cuerpo:'Nuestro equipo revisará la disponibilidad y le enviará el valor final por correo.', accion:'Ver mi solicitud' },
   solicitud_empresa: { grupo:'COTIZACIÓN', titulo:'Nueva solicitud de cotización', asunto:'Nueva solicitud de cotización', pre:'Un cliente solicitó un vehículo.', cuerpo:'Revise la solicitud y envíe el valor final desde el portal.', accion:'Revisar solicitud' },
+  pago_confirmado: { grupo:'PAGO', titulo:'Pago confirmado', asunto:'Pago confirmado', pre:'Tu pedido y comprobante ya están disponibles.', cuerpo:'Guarda el número del pedido. Si quieres abrir el comprobante desde otro dispositivo, solicita un enlace con el correo que usaste al cotizar.', accion:'Recuperar comprobante' },
+  enlace_comprobante: { grupo:'COMPROBANTE', titulo:'Tu enlace al comprobante', asunto:'Abre el comprobante de tu pedido', pre:'El enlace vence en 30 minutos y se usa una sola vez.', cuerpo:'Abre este enlace para consultar el pedido y guardar o imprimir el comprobante. El enlace vence en 30 minutos y permite un solo uso.', accion:'Abrir comprobante' },
   cotizacion: { grupo:'COTIZACIÓN', titulo:'Su cotización está lista', asunto:'Su cotización está lista', pre:'Revise el valor final y confirme su solicitud.', cuerpo:'Revise el precio total y la vigencia. Inicie sesión para confirmar la cotización y elegir un medio de pago.', accion:'Revisar cotización' },
 });
 
@@ -20,12 +22,18 @@ const tabla = 'role="presentation" cellspacing="0" cellpadding="0" border="0" wi
 function render(tipo, datos = {}) {
   if (!Object.hasOwn(plantillas, tipo)) throw new TypeError('Tipo de correo desconocido');
   const guest = tipo === 'cotizacion' && datos.enlace_invitado;
-  const p = guest ? { ...plantillas[tipo], cuerpo:'Revise el precio oficial y las fechas. Use el enlace para completar sus datos y continuar con su reserva o compra.', accion:'Revisar y confirmar' } : plantillas[tipo];
+  const p = guest ? { ...plantillas[tipo], cuerpo:'Revisa el precio oficial en CLP, las fechas y la vigencia. El importe de esta cotización se mantiene hasta su vencimiento.', accion:'Revisar y confirmar' } : plantillas[tipo];
   const base = new URL(datos.origin);
   const loopback = !['production', 'prod'].includes(process.env.NODE_ENV) && datos.allowLocalPreview === true && base.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(base.hostname);
   if ((base.protocol !== 'https:' && !loopback) || base.href !== base.origin + '/') throw new TypeError('Se requiere el origen HTTPS del portal');
   let href = '';
-  if (p.vence) {
+  if (tipo === 'pago_confirmado') {
+    if (!/^CF-[a-f0-9]{24}$/.test(datos.pedido || '')) throw new TypeError('Pedido inválido');
+    href = base.origin + '/?recuperar=' + datos.pedido;
+  } else if (tipo === 'enlace_comprobante') {
+    if (!/^[A-Za-z0-9_-]{43}$/.test(datos.token || '')) throw new TypeError('Enlace de comprobante inválido');
+    href = base.origin + '/#comprobante=' + datos.token;
+  } else if (p.vence) {
     const url = new URL(datos.url);
     const token = url.hash.slice(1);
     if (url.origin !== base.origin || url.username || url.password || url.pathname !== '/acceso' || url.search ||
