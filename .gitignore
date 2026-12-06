@@ -14,3 +14,7 @@ respaldos/
 datos-de-referencia/
 historico/
 herramientas/
+
+# Artefactos locales de pruebas de navegador
+/playwright-report/
+/test-results/

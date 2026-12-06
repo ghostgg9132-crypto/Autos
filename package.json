@@ -12,12 +12,16 @@
     "demo:cargar": "node src/market-seed.js",
     "test": "node --test tests/seguridad.test.js tests/mercado.test.js tests/empresas.test.js tests/asistente.test.js tests/smtp.test.js tests/pasarelas-plazos.test.js tests/notificaciones.test.js",
     "test:mercado": "node --test tests/mercado.test.js",
-    "test:seguridad": "node --test tests/seguridad.test.js"
+    "test:seguridad": "node --test tests/seguridad.test.js",
+    "test:e2e": "playwright test"
   },
   "engines": {
     "node": ">=24.0.0"
   },
   "dependencies": {
     "nodemailer": "10.6.2"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.2"
   }
 }
